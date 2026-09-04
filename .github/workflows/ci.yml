@@ -11,7 +11,8 @@ defaults:
     working-directory: Projeto
 
 env:
-  NODE_VERSION: '20'
+  NODE_VERSION: '22'
+  NPM_VERSION: '11.6.2'
 
 jobs:
   lint:
@@ -24,6 +25,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: Projeto/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
       - run: npm run lint
 
@@ -37,6 +39,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: Projeto/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
       - run: npm run typecheck
 
@@ -50,6 +53,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: Projeto/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
       - run: npm test -- --ci --coverage
 
@@ -64,6 +68,7 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: npm
           cache-dependency-path: Projeto/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
       - name: Validate project config
         run: npx expo-doctor

@@ -29,6 +29,9 @@
     "verify": "npm run lint && npm run typecheck && npm test -- --ci"
   },
   "private": true,
+  "engines": {
+    "node": "^22.13.0 || >=24"
+  },
   "jest": {
     "preset": "jest-expo"
   }
