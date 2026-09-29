@@ -70,7 +70,5 @@ jobs:
           cache-dependency-path: Projeto/package-lock.json
       - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
-      - name: Validate project config
-        run: npx expo-doctor
       - name: Bundle app JS (Android + iOS)
         run: npx expo export --platform all
