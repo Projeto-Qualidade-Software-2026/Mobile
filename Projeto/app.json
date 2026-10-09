@@ -20,6 +20,18 @@
     },
     "web": {
       "favicon": "./assets/favicon.png"
-    }
+    },
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-splash-screen",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Permite escolher fotos da galeria para anexar as suas publicacoes."
+        }
+      ]
+    ],
+    "scheme": "projeto"
   }
 }
