@@ -7,12 +7,15 @@ export const CODIGOS_CLIENTE = {
 export class ApiErro extends Error {
   readonly codigo: string;
   readonly status: number;
+  // So em alguns erros (ex.: conteudo_reprovado traz a categoria da moderacao).
+  readonly motivo?: string;
 
-  constructor(codigo: string, mensagem: string, status: number) {
+  constructor(codigo: string, mensagem: string, status: number, motivo?: string) {
     super(mensagem);
     this.name = 'ApiErro';
     this.codigo = codigo;
     this.status = status;
+    this.motivo = motivo;
   }
 }
 

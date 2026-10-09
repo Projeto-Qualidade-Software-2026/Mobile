@@ -1,6 +1,15 @@
 import type { Query, Requisicao, RespostaBruta } from '../transporte';
-import type { CredenciaisLogin } from '../tipos';
-import { EMAIL_TOKEN_CURTO, SENHA_MOCK, posts, usuarios } from './dados';
+import type { Comentario, CredenciaisLogin, NovaPostagem, NovoComentario, Post } from '../tipos';
+import {
+  EMAIL_TOKEN_CURTO,
+  GATILHO_MODERACAO_INDISPONIVEL,
+  PALAVRAS_REPROVADAS,
+  SENHA_MOCK,
+  autor,
+  comentariosDe,
+  posts,
+  usuarios,
+} from './dados';
 
 // Simula o back: recebe a requisicao crua e devolve exatamente o envelope da API.
 
@@ -32,6 +41,12 @@ function autenticar(token: string | null | undefined): Autenticacao {
     return { falha: erro(401, 'TOKEN_EXPIRADO', 'Sua sessao expirou. Faca login novamente.') };
   }
   return { usuarioId };
+}
+
+function comPost(id: string, tratar: (post: Post) => RespostaBruta): RespostaBruta {
+  const post = posts.find((p) => p.id === Number(id));
+  if (!post) return erro(404, 'nao_encontrado', 'Postagem nao encontrada.');
+  return tratar(post);
 }
 
 interface Contexto {
@@ -73,14 +88,133 @@ const rotas: Rota[] = [
   },
   {
     metodo: 'GET',
-    caminho: '/posts',
+    caminho: '/feed',
     tratar: ({ query }) => {
-      const limite = Math.min(Number(query.limite) || 10, 50);
-      const inicio = Number(query.cursor) || 0;
+      const limite = Math.min(Number(query.limite) || 20, 50);
+      // Cursor opaco: "<criado_em>|<id>" em base64. O cliente nunca le o conteudo.
+      let inicio = 0;
+      if (query.cursor) {
+        const [, id] = atob(String(query.cursor)).split('|');
+        inicio = posts.findIndex((p) => p.id === Number(id)) + 1;
+      }
       const pagina = posts.slice(inicio, inicio + limite);
-      const proximo = inicio + limite;
-      return ok(pagina, { proximoCursor: proximo < posts.length ? String(proximo) : null });
+      const ultimo = pagina[pagina.length - 1];
+      const temMais = inicio + limite < posts.length;
+      const proximo = temMais ? btoa(`${ultimo.criado_em}|${ultimo.id}`) : null;
+      return ok(pagina, { proximo_cursor: proximo });
     },
+  },
+  {
+    metodo: 'POST',
+    caminho: '/postagens',
+    tratar: ({ requisicao, usuarioId }) => {
+      const { conteudo, imagem } = (requisicao.corpo ?? {}) as Partial<NovaPostagem>;
+      const texto = typeof conteudo === 'string' ? conteudo.trim() : '';
+      if (!texto || texto.length > 280) {
+        return erro(422, 'dados_invalidos', 'O post deve ter entre 1 e 280 caracteres.');
+      }
+
+      // Moderacao acontece ANTES de gravar: reprovado ou indisponivel nao grava nada.
+      const minusculo = texto.toLowerCase();
+      if (minusculo.includes(GATILHO_MODERACAO_INDISPONIVEL)) {
+        return erro(
+          503,
+          'moderacao_indisponivel',
+          'Nao foi possivel analisar seu post agora. Tente de novo.',
+        );
+      }
+      const palavra = Object.keys(PALAVRAS_REPROVADAS).find((p) => minusculo.includes(p));
+      if (palavra) {
+        return {
+          status: 422,
+          corpo: {
+            erro: {
+              codigo: 'conteudo_reprovado',
+              mensagem: 'Este conteudo viola as regras da comunidade.',
+              motivo: PALAVRAS_REPROVADAS[palavra],
+            },
+          },
+        };
+      }
+
+      const novo: Post = {
+        id: Math.max(0, ...posts.map((p) => p.id)) + 1,
+        autor: autor(usuarios.find((u) => u.id === usuarioId)!),
+        conteudo: texto,
+        criado_em: new Date().toISOString(),
+        curtidas: 0,
+        comentarios: 0,
+        curtido_por_mim: false,
+        // O mock devolve a propria data URI; o back real devolveria a URL onde guardou.
+        imagem_url: typeof imagem === 'string' ? imagem : null,
+      };
+      posts.unshift(novo);
+      return ok(novo, undefined, 201);
+    },
+  },
+  // O mock guarda a curtida direto no post (como se so houvesse o usuario logado).
+  // Repetir PUT ou DELETE nao muda nada: idempotente como no contrato.
+  {
+    metodo: 'PUT',
+    caminho: '/postagens/:id/curtida',
+    tratar: ({ params }) =>
+      comPost(params.id, (post) => {
+        if (!post.curtido_por_mim) {
+          post.curtido_por_mim = true;
+          post.curtidas += 1;
+        }
+        return ok({ curtidas: post.curtidas, curtido_por_mim: true });
+      }),
+  },
+  {
+    metodo: 'DELETE',
+    caminho: '/postagens/:id/curtida',
+    tratar: ({ params }) =>
+      comPost(params.id, (post) => {
+        if (post.curtido_por_mim) {
+          post.curtido_por_mim = false;
+          post.curtidas -= 1;
+        }
+        return ok({ curtidas: post.curtidas, curtido_por_mim: false });
+      }),
+  },
+  {
+    metodo: 'GET',
+    caminho: '/postagens/:id/comentarios',
+    tratar: ({ params, query }) =>
+      comPost(params.id, (post) => {
+        const lista = comentariosDe(post);
+        const limite = Math.min(Number(query.limite) || 20, 50);
+        // Cursor opaco: id do ultimo comentario entregue, em base64.
+        const inicio = query.cursor
+          ? lista.findIndex((c) => c.id === Number(atob(String(query.cursor)))) + 1
+          : 0;
+        const pagina = lista.slice(inicio, inicio + limite);
+        const temMais = inicio + limite < lista.length;
+        const proximo = temMais ? btoa(String(pagina[pagina.length - 1].id)) : null;
+        return ok(pagina, { proximo_cursor: proximo });
+      }),
+  },
+  {
+    metodo: 'POST',
+    caminho: '/postagens/:id/comentarios',
+    tratar: ({ params, requisicao, usuarioId }) =>
+      comPost(params.id, (post) => {
+        const { conteudo } = (requisicao.corpo ?? {}) as Partial<NovoComentario>;
+        const texto = typeof conteudo === 'string' ? conteudo.trim() : '';
+        if (!texto) return erro(422, 'dados_invalidos', 'Escreva um comentario.');
+
+        const lista = comentariosDe(post);
+        const novo: Comentario = {
+          id: Math.max(post.id * 10_000, ...lista.map((c) => c.id)) + 1,
+          autor: autor(usuarios.find((u) => u.id === usuarioId)!),
+          conteudo: texto,
+          criado_em: new Date().toISOString(),
+        };
+        lista.push(novo);
+        post.comentarios += 1;
+        return ok(novo, undefined, 201);
+      }),
   },
 ];
 

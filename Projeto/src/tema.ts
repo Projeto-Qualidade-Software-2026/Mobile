@@ -7,4 +7,8 @@ export const cores = {
   primaria: '#4F46E5',
   sobrePrimaria: '#FFFFFF',
   erro: '#DC2626',
+  fundoErro: '#FEF2F2',
+  sombra: 'rgba(0, 0, 0, 0.45)',
+  fundoComentario: '#F3F5F9',
+  curtida: '#EF4444',
 };

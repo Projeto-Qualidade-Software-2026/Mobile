@@ -58,3 +58,19 @@ test('401 em qualquer rota protegida volta para o login', async () => {
   await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
   expect(app.getPathname()).toBe('/login');
 });
+
+test('barra inferior segue o mockup e o "+" abre a nova publicacao', async () => {
+  const app = await abrirApp();
+  await fazerLogin();
+
+  for (const aba of ['Inicio', 'Mensagens', 'Noticias', 'Perfil']) {
+    expect(screen.getByLabelText(aba)).toBeOnTheScreen();
+  }
+  expect(screen.queryByLabelText('Explorar')).toBeNull();
+
+  await fireEvent.press(screen.getByLabelText('Noticias'));
+  await waitFor(() => expect(app.getPathname()).toBe('/noticias'));
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Nova postagem' }));
+  await waitFor(() => expect(app.getPathname()).toBe('/nova-postagem'));
+});

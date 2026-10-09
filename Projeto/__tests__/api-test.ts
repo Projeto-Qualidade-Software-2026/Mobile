@@ -48,7 +48,7 @@ describe('login', () => {
 });
 
 describe('rotas protegidas', () => {
-  test('feed pagina pelo cursor do meta', async () => {
+  test('feed pagina pelo cursor do meta ate proximo_cursor nulo', async () => {
     await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
 
     const primeira = await api.posts.listarFeed(null, 10);
@@ -56,7 +56,31 @@ describe('rotas protegidas', () => {
     expect(primeira.proximoCursor).not.toBeNull();
 
     const segunda = await api.posts.listarFeed(primeira.proximoCursor, 10);
-    expect(segunda.posts[0].id).not.toBe(primeira.posts[0].id);
+    const terceira = await api.posts.listarFeed(segunda.proximoCursor, 10);
+    expect(terceira.proximoCursor).toBeNull();
+
+    const todos = [...primeira.posts, ...segunda.posts, ...terceira.posts];
+    expect(new Set(todos.map((p) => p.id)).size).toBe(todos.length);
+    const datas = todos.map((p) => p.criado_em);
+    expect(datas).toEqual([...datas].sort().reverse());
+  });
+
+  test('feed chama GET /feed com limite 20 por padrao e sem cursor na primeira pagina', async () => {
+    const transporte = jest.fn(async () => ({
+      status: 200,
+      corpo: { dados: [], meta: { proximo_cursor: null } },
+    }));
+    definirTransporte(transporte);
+
+    const pagina = await api.posts.listarFeed();
+    expect(pagina).toEqual({ posts: [], proximoCursor: null });
+    expect(transporte).toHaveBeenCalledWith(
+      expect.objectContaining({
+        metodo: 'GET',
+        caminho: '/feed',
+        query: { cursor: undefined, limite: 20 },
+      }),
+    );
   });
 
   test('token expirado: 401 apaga o token e avisa quem estiver ouvindo', async () => {

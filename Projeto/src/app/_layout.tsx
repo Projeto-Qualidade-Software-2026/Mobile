@@ -25,6 +25,10 @@ function Navegacao() {
     <Stack screenOptions={{ headerShown: false }}>
       <Stack.Protected guard={!!usuario}>
         <Stack.Screen name="(app)" />
+        <Stack.Screen
+          name="nova-postagem"
+          options={{ presentation: 'transparentModal', animation: 'fade' }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!usuario}>
         <Stack.Screen name="login" />

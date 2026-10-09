@@ -65,6 +65,8 @@ export async function requisitar<T, M = undefined>(opcoes: Opcoes): Promise<Resp
     throw new ApiErro(CODIGOS_CLIENTE.respostaInvalida, 'Resposta inesperada do servidor.', status);
   }
 
-  if (ehErro(corpo)) throw new ApiErro(corpo.erro.codigo, corpo.erro.mensagem, status);
+  if (ehErro(corpo)) {
+    throw new ApiErro(corpo.erro.codigo, corpo.erro.mensagem, status, corpo.erro.motivo);
+  }
   throw new ApiErro(CODIGOS_CLIENTE.respostaInvalida, 'Resposta inesperada do servidor.', status);
 }

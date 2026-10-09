@@ -1,9 +1,21 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { api, mensagemDeErro, type Post } from '@/api';
-import { formatarContagem, tempoRelativo } from '@/lib/formatacao';
+import {
+  ApiErro,
+  aoPostagemCriada,
+  api,
+  CODIGOS_CLIENTE,
+  mensagemDeErro,
+  type Post,
+} from '@/api';
+import { CardPost } from '@/components/CardPost';
+import { useCurtidas } from '@/lib/useCurtidas';
 import { cores } from '@/tema';
+
+function ehOffline(erro: unknown): boolean {
+  return erro instanceof ApiErro && erro.codigo === CODIGOS_CLIENTE.semConexao;
+}
 
 export default function Feed() {
   const [posts, setPosts] = useState<Post[]>([]);
@@ -11,43 +23,97 @@ export default function Feed() {
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [carregandoMais, setCarregandoMais] = useState(false);
-  const [erro, setErro] = useState<string | null>(null);
+  const [erro, setErro] = useState<unknown>(null);
+  const [erroAoPaginar, setErroAoPaginar] = useState(false);
 
-  const carregarInicio = useCallback(
-    () =>
-      api.posts
-        .listarFeed()
-        .then(
-          (pagina) => {
-            setErro(null);
-            setPosts(pagina.posts);
-            setCursor(pagina.proximoCursor);
-          },
-          (e) => setErro(mensagemDeErro(e)),
-        )
-        .finally(() => {
-          setCarregando(false);
-          setAtualizando(false);
-        }),
-    [],
-  );
+  // Cada recarga da primeira pagina invalida paginas que ainda estejam a caminho.
+  const geracao = useRef(0);
+
+  const curtidas = useCurtidas(setPosts);
+  const { esquecer: esquecerCurtidas } = curtidas;
+
+  const contarComentario = useCallback((postId: number) => {
+    setPosts((atuais) =>
+      atuais.map((p) => (p.id === postId ? { ...p, comentarios: p.comentarios + 1 } : p)),
+    );
+  }, []);
+
+  // Primeira pagina, sempre sem cursor (abertura, puxar para atualizar, tentar de novo).
+  const carregarInicio = useCallback(() => {
+    const minha = ++geracao.current;
+    const atual = () => minha === geracao.current;
+    return api.posts
+      .listarFeed()
+      .then(
+        (pagina) => {
+          if (!atual()) return;
+          setErro(null);
+          setErroAoPaginar(false);
+          esquecerCurtidas();
+          setPosts(pagina.posts);
+          setCursor(pagina.proximoCursor);
+        },
+        // Se ja ha posts na tela, eles ficam; o erro aparece numa faixa acima da lista.
+        (e) => {
+          if (atual()) setErro(e);
+        },
+      )
+      .finally(() => {
+        if (!atual()) return;
+        setCarregando(false);
+        setAtualizando(false);
+        setCarregandoMais(false);
+      });
+  }, [esquecerCurtidas]);
 
   useEffect(() => {
     carregarInicio();
   }, [carregarInicio]);
 
+  // Post aprovado na composicao entra no topo sem recarregar o feed.
+  useEffect(
+    () =>
+      aoPostagemCriada((novo) =>
+        setPosts((atuais) => [novo, ...atuais.filter((p) => p.id !== novo.id)]),
+      ),
+    [],
+  );
+
+  // Rolagem infinita. Depois de uma falha, so pagina de novo pelo botao do rodape.
+  function aoChegarNoFim() {
+    if (!erroAoPaginar) carregarMais();
+  }
+
   async function carregarMais() {
-    if (!cursor || carregandoMais) return;
+    // cursor nulo = fim da lista.
+    if (!cursor || carregandoMais || atualizando) return;
+    const minha = geracao.current;
     setCarregandoMais(true);
+    setErroAoPaginar(false);
     try {
       const pagina = await api.posts.listarFeed(cursor);
+      if (minha !== geracao.current) return;
+      setErro(null);
       setPosts((atuais) => [...atuais, ...pagina.posts]);
       setCursor(pagina.proximoCursor);
-    } catch {
-      // Falha ao paginar nao apaga o que ja esta na tela; o proximo scroll tenta de novo.
+    } catch (e) {
+      // Falha ao paginar nao apaga o que ja esta na tela.
+      if (minha !== geracao.current) return;
+      setErroAoPaginar(true);
+      if (ehOffline(e)) setErro(e);
     } finally {
-      setCarregandoMais(false);
+      if (minha === geracao.current) setCarregandoMais(false);
     }
+  }
+
+  function atualizar() {
+    setAtualizando(true);
+    carregarInicio();
+  }
+
+  function tentarDeNovo() {
+    setCarregando(true);
+    carregarInicio();
   }
 
   if (carregando) {
@@ -59,15 +125,14 @@ export default function Feed() {
   }
 
   if (erro && posts.length === 0) {
+    const offline = ehOffline(erro);
     return (
       <View style={styles.centro}>
-        <Text style={styles.erro}>{erro}</Text>
-        <Pressable
-          onPress={() => {
-            setCarregando(true);
-            carregarInicio();
-          }}
-          accessibilityRole="button">
+        <Text style={styles.titulo}>{offline ? 'Voce esta offline' : 'Nao foi possivel carregar'}</Text>
+        <Text style={[styles.secundario, styles.centralizado]}>
+          {offline ? 'Conecte-se a internet para ver o feed.' : mensagemDeErro(erro)}
+        </Text>
+        <Pressable onPress={tentarDeNovo} accessibilityRole="button">
           <Text style={styles.link}>Tentar novamente</Text>
         </Pressable>
       </View>
@@ -75,43 +140,52 @@ export default function Feed() {
   }
 
   return (
-    <FlatList
-      style={styles.lista}
-      data={posts}
-      keyExtractor={(post) => post.id}
-      renderItem={({ item }) => <ItemPost post={item} />}
-      refreshing={atualizando}
-      onRefresh={() => {
-        setAtualizando(true);
-        carregarInicio();
-      }}
-      onEndReached={carregarMais}
-      onEndReachedThreshold={0.5}
-      ListFooterComponent={carregandoMais ? <ActivityIndicator style={styles.rodape} /> : null}
-    />
-  );
-}
-
-// Visual provisorio: sera substituido pelo card do mockup.
-function ItemPost({ post }: { post: Post }) {
-  return (
-    <View style={styles.post}>
-      <Text style={styles.autor}>
-        {post.autor.nome}{' '}
-        <Text style={styles.secundario}>
-          @{post.autor.usuario} · {tempoRelativo(post.criadoEm)}
-        </Text>
-      </Text>
-      <Text style={styles.texto}>{post.texto}</Text>
-      <Text style={styles.secundario}>
-        {formatarContagem(post.curtidas)} curtidas · {formatarContagem(post.comentarios)} comentarios
-      </Text>
+    <View style={styles.lista}>
+      {erro ? (
+        <View style={styles.faixa}>
+          <Text style={styles.textoFaixa}>
+            {ehOffline(erro) ? 'Voce esta offline' : mensagemDeErro(erro)}
+          </Text>
+        </View>
+      ) : null}
+      <FlatList
+        testID="feed"
+        data={posts}
+        keyExtractor={(post) => String(post.id)}
+        renderItem={({ item }) => (
+          <CardPost post={item} onCurtir={curtidas.alternar} onComentado={contarComentario} />
+        )}
+        refreshing={atualizando}
+        onRefresh={atualizar}
+        onEndReached={aoChegarNoFim}
+        onEndReachedThreshold={0.5}
+        contentContainerStyle={posts.length === 0 ? styles.listaVazia : undefined}
+        // Primeira pagina vazia: sem amigos ou sem postagens. Diferente de "fim da lista".
+        ListEmptyComponent={
+          <View style={styles.centro}>
+            <Text style={styles.titulo}>Seu feed esta vazio</Text>
+            <Text style={[styles.secundario, styles.centralizado]}>
+              Adicione amigos ou publique algo para ver postagens aqui.
+            </Text>
+          </View>
+        }
+        ListFooterComponent={
+          carregandoMais ? (
+            <ActivityIndicator style={styles.rodape} />
+          ) : erroAoPaginar ? (
+            <Pressable style={styles.rodape} onPress={carregarMais} accessibilityRole="button">
+              <Text style={[styles.link, styles.centralizado]}>Tentar novamente</Text>
+            </Pressable>
+          ) : null
+        }
+      />
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  lista: { backgroundColor: cores.fundo },
+  lista: { flex: 1, backgroundColor: cores.fundo },
+  listaVazia: { flexGrow: 1 },
   centro: {
     flex: 1,
     alignItems: 'center',
@@ -120,11 +194,11 @@ const styles = StyleSheet.create({
     padding: 24,
     backgroundColor: cores.fundo,
   },
-  erro: { color: cores.erro, textAlign: 'center' },
+  titulo: { fontSize: 17, fontWeight: '600', color: cores.texto, textAlign: 'center' },
   link: { color: cores.primaria, fontWeight: '600' },
+  centralizado: { textAlign: 'center' },
   rodape: { paddingVertical: 16 },
-  post: { padding: 16, gap: 6, borderBottomWidth: 1, borderBottomColor: cores.borda },
-  autor: { fontWeight: '600', color: cores.texto },
-  texto: { color: cores.texto, fontSize: 15 },
+  faixa: { backgroundColor: cores.texto, paddingVertical: 8, paddingHorizontal: 16 },
+  textoFaixa: { color: cores.fundo, textAlign: 'center', fontSize: 13 },
   secundario: { color: cores.textoSecundario, fontWeight: '400' },
 });
