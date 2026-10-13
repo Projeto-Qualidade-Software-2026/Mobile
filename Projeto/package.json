@@ -50,6 +50,19 @@
     },
     "setupFiles": [
       "<rootDir>/jest.setup.ts"
-    ]
+    ],
+    "collectCoverageFrom": [
+      "src/**/*.{ts,tsx}",
+      "!src/api/tipos.ts",
+      "!src/api/transporte.ts"
+    ],
+    "coverageThreshold": {
+      "global": {
+        "statements": 88,
+        "branches": 78,
+        "functions": 88,
+        "lines": 90
+      }
+    }
   }
 }

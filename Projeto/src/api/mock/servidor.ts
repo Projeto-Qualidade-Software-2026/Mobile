@@ -1,46 +1,101 @@
 import type { Query, Requisicao, RespostaBruta } from '../transporte';
-import type { Comentario, CredenciaisLogin, NovaPostagem, NovoComentario, Post } from '../tipos';
+import type {
+  Amizade,
+  Comentario,
+  CredenciaisLogin,
+  DadosCadastro,
+  DadosPerfil,
+  NovaPostagem,
+  NovoComentario,
+  Post,
+  Usuario,
+} from '../tipos';
 import {
   EMAIL_TOKEN_CURTO,
   GATILHO_MODERACAO_INDISPONIVEL,
   PALAVRAS_REPROVADAS,
   SENHA_MOCK,
+  amizades,
   autor,
   comentariosDe,
   posts,
   usuarios,
+  type UsuarioMock,
 } from './dados';
 
-// Simula o back: recebe a requisicao crua e devolve exatamente o envelope da API.
+// Simula o back: recebe a requisicao crua e devolve a resposta como o servidor devolveria.
+// - Rotas que existem no Laravel (auth, perfil, amizades): mesmo JSON dos controllers.
+// - Rotas de postagens (ainda nao existem no back): envelope { dados, meta } / { erro }.
 
 const MINUTO = 60_000;
 const DIA = 24 * 60 * MINUTO;
+
+// ---------- Formato do Laravel ----------
+
+function json(corpo: unknown, status = 200): RespostaBruta {
+  return { status, corpo };
+}
+
+function mensagem(status: number, texto: string): RespostaBruta {
+  return { status, corpo: { mensagem: texto } };
+}
+
+// Erro de validacao do Laravel ($request->validate): 422 com { message, errors }.
+function validacao(errors: Record<string, string[]>): RespostaBruta {
+  const primeiro = Object.values(errors)[0][0];
+  return { status: 422, corpo: { message: primeiro, errors } };
+}
+
+// Resposta do middleware auth:sanctum quando o token falta ou nao vale.
+const NAO_AUTENTICADO: RespostaBruta = { status: 401, corpo: { message: 'Unauthenticated.' } };
+
+function publico({ id, nome, identificador_publico, email }: Usuario): Usuario {
+  return { id, nome, identificador_publico, email };
+}
+
+function resumo(u: UsuarioMock | undefined) {
+  return u ? { id: u.id, name: u.nome, identificador_publico: u.identificador_publico } : undefined;
+}
+
+// ---------- Envelope das rotas simuladas ----------
 
 function ok(dados: unknown, meta?: unknown, status = 200): RespostaBruta {
   return { status, corpo: { dados, meta } };
 }
 
-function erro(status: number, codigo: string, mensagem: string): RespostaBruta {
-  return { status, corpo: { erro: { codigo, mensagem } } };
+function erro(status: number, codigo: string, texto: string): RespostaBruta {
+  return { status, corpo: { erro: { codigo, mensagem: texto } } };
 }
 
-// Token no formato mock.<usuarioId>.<expiraEmMs>. O back real usara JWT.
-function gerarToken(usuarioId: string, validadeMs: number): string {
+// ---------- Autenticacao ----------
+
+// Token no formato mock.<usuarioId>.<expiraEmMs>. O back real usa token do Sanctum.
+function gerarToken(usuarioId: number, validadeMs: number): string {
   return `mock.${usuarioId}.${Date.now() + validadeMs}`;
 }
 
-type Autenticacao = { usuarioId: string } | { falha: RespostaBruta };
+// Com o back real ligado, as postagens continuam aqui no mock: o usuario logado no back
+// e registrado com este id, e qualquer token que nao seja do mock e aceito como dele.
+const ID_EXTERNO = 0;
+let usuarioExterno: UsuarioMock | null = null;
 
-function autenticar(token: string | null | undefined): Autenticacao {
-  if (!token) return { falha: erro(401, 'NAO_AUTENTICADO', 'Faca login para continuar.') };
-  const [prefixo, usuarioId, expira] = token.split('.');
-  if (prefixo !== 'mock' || !usuarios.some((u) => u.id === usuarioId)) {
-    return { falha: erro(401, 'TOKEN_INVALIDO', 'Sessao invalida. Faca login novamente.') };
-  }
-  if (Number(expira) < Date.now()) {
-    return { falha: erro(401, 'TOKEN_EXPIRADO', 'Sua sessao expirou. Faca login novamente.') };
-  }
-  return { usuarioId };
+export function definirUsuarioExterno(usuario: Usuario | null): void {
+  usuarioExterno = usuario ? { ...publico(usuario), id: ID_EXTERNO, avatarUrl: null } : null;
+}
+
+function usuarioPorId(id: number): UsuarioMock | undefined {
+  if (id === ID_EXTERNO && usuarioExterno) return usuarioExterno;
+  return usuarios.find((u) => u.id === id);
+}
+
+function autenticar(token: string | null | undefined): number | null {
+  if (!token) return null;
+  const [prefixo, id, expira] = token.split('.');
+  if (prefixo !== 'mock') return usuarioExterno ? ID_EXTERNO : null;
+  const usuarioId = Number(id);
+  if (!usuarios.some((u) => u.id === usuarioId)) return null;
+  if (Number(expira) < Date.now()) return null;
+  return usuarioId;
 }
 
 function comPost(id: string, tratar: (post: Post) => RespostaBruta): RespostaBruta {
@@ -49,11 +104,15 @@ function comPost(id: string, tratar: (post: Post) => RespostaBruta): RespostaBru
   return tratar(post);
 }
 
+function textoDe(valor: unknown): string {
+  return typeof valor === 'string' ? valor.trim() : '';
+}
+
 interface Contexto {
   requisicao: Requisicao;
   params: Record<string, string>;
   query: Query;
-  usuarioId: string;
+  usuarioId: number;
 }
 
 interface Rota {
@@ -64,28 +123,187 @@ interface Rota {
 }
 
 const rotas: Rota[] = [
+  // ---------- Auth (AuthController) ----------
   {
     metodo: 'POST',
-    caminho: '/auth/login',
+    caminho: '/login',
     publica: true,
     tratar: ({ requisicao }) => {
-      const { email, senha } = (requisicao.corpo ?? {}) as Partial<CredenciaisLogin>;
-      if (!email?.trim() || !senha) {
-        return erro(422, 'VALIDACAO', 'Informe e-mail e senha.');
-      }
-      const usuario = usuarios.find((u) => u.email === email.trim().toLowerCase());
+      const { login, senha } = (requisicao.corpo ?? {}) as Partial<CredenciaisLogin>;
+      const errors: Record<string, string[]> = {};
+      if (!textoDe(login)) errors.login = ['Informe seu e-mail ou identificador público.'];
+      if (!senha) errors.senha = ['O campo senha é obrigatório.'];
+      if (Object.keys(errors).length) return validacao(errors);
+
+      const chave = textoDe(login).toLowerCase();
+      const usuario = usuarios.find((u) => u.email === chave || u.identificador_publico === chave);
       if (!usuario || senha !== SENHA_MOCK) {
-        return erro(401, 'CREDENCIAIS_INVALIDAS', 'E-mail ou senha incorretos.');
+        return mensagem(401, 'E-mail, identificador ou senha inválidos.');
       }
       const validade = usuario.email === EMAIL_TOKEN_CURTO ? MINUTO : DIA;
-      return ok({ token: gerarToken(usuario.id, validade), usuario });
+      return json({
+        mensagem: 'Login realizado com sucesso.',
+        usuario: publico(usuario),
+        token: gerarToken(usuario.id, validade),
+      });
+    },
+  },
+  {
+    metodo: 'POST',
+    caminho: '/register',
+    publica: true,
+    tratar: ({ requisicao }) => {
+      const dados = (requisicao.corpo ?? {}) as Partial<DadosCadastro>;
+      const nome = textoDe(dados.nome);
+      const identificador = textoDe(dados.identificador_publico);
+      const email = textoDe(dados.email).toLowerCase();
+      const errors: Record<string, string[]> = {};
+      if (!nome) errors.nome = ['O campo nome é obrigatório.'];
+      if (!identificador) errors.identificador_publico = ['O identificador público é obrigatório.'];
+      else if (usuarios.some((u) => u.identificador_publico === identificador)) {
+        errors.identificador_publico = ['Este identificador público já está em uso.'];
+      }
+      if (!email.includes('@')) errors.email = ['Informe um e-mail válido.'];
+      else if (usuarios.some((u) => u.email === email)) errors.email = ['Este e-mail já está cadastrado.'];
+      if (!dados.senha || dados.senha.length < 8) {
+        errors.senha = ['A senha deve ter pelo menos 8 caracteres.'];
+      } else if (dados.senha !== dados.confirmacao_senha) {
+        errors.senha = ['A confirmação da senha não corresponde.'];
+      }
+      if (Object.keys(errors).length) return validacao(errors);
+
+      const novo: UsuarioMock = {
+        id: Math.max(...usuarios.map((u) => u.id)) + 1,
+        nome,
+        identificador_publico: identificador,
+        email,
+        avatarUrl: null,
+      };
+      usuarios.push(novo);
+      return json(
+        {
+          mensagem: 'Usuário cadastrado com sucesso.',
+          usuario: publico(novo),
+          token: gerarToken(novo.id, DIA),
+        },
+        201,
+      );
+    },
+  },
+  {
+    metodo: 'POST',
+    caminho: '/logout',
+    tratar: () => mensagem(200, 'Logout realizado com sucesso.'),
+  },
+  // ---------- Perfil (PerfilController) ----------
+  {
+    metodo: 'GET',
+    caminho: '/perfil',
+    tratar: ({ usuarioId }) => json({ usuario: publico(usuarioPorId(usuarioId)!) }),
+  },
+  {
+    metodo: 'PUT',
+    caminho: '/perfil',
+    tratar: ({ requisicao, usuarioId }) => {
+      const usuario = usuarioPorId(usuarioId)!;
+      const dados = (requisicao.corpo ?? {}) as DadosPerfil;
+      const errors: Record<string, string[]> = {};
+      if (dados.nome !== undefined && !textoDe(dados.nome)) {
+        errors.nome = ['O campo nome é obrigatório.'];
+      }
+      if (dados.identificador_publico !== undefined) {
+        const novo = textoDe(dados.identificador_publico);
+        if (!novo) errors.identificador_publico = ['O identificador público é obrigatório.'];
+        else if (usuarios.some((u) => u.identificador_publico === novo && u.id !== usuario.id)) {
+          errors.identificador_publico = ['Este identificador público já está em uso.'];
+        }
+      }
+      if (Object.keys(errors).length) return validacao(errors);
+
+      if (dados.nome !== undefined) usuario.nome = textoDe(dados.nome);
+      if (dados.identificador_publico !== undefined) {
+        usuario.identificador_publico = textoDe(dados.identificador_publico);
+      }
+      return json({ mensagem: 'Perfil atualizado com sucesso.', usuario: publico(usuario) });
+    },
+  },
+  // ---------- Amizades (AmizadeController) ----------
+  {
+    metodo: 'POST',
+    caminho: '/amizades',
+    tratar: ({ requisicao, usuarioId }) => {
+      const { destinatario_id } = (requisicao.corpo ?? {}) as { destinatario_id?: unknown };
+      const destinatarioId = Number(destinatario_id);
+      if (!Number.isInteger(destinatarioId) || !usuarios.some((u) => u.id === destinatarioId)) {
+        return validacao({ destinatario_id: ['The selected destinatario id is invalid.'] });
+      }
+      if (destinatarioId === usuarioId) {
+        return mensagem(422, 'Você não pode enviar uma solicitação para si mesmo.');
+      }
+      const existente = amizades.some(
+        (a) =>
+          (a.solicitante_id === usuarioId && a.destinatario_id === destinatarioId) ||
+          (a.solicitante_id === destinatarioId && a.destinatario_id === usuarioId),
+      );
+      if (existente) {
+        return mensagem(409, 'Já existe uma solicitação ou amizade entre esses usuários.');
+      }
+      const agora = new Date().toISOString();
+      const amizade: Amizade = {
+        id: Math.max(0, ...amizades.map((a) => a.id)) + 1,
+        solicitante_id: usuarioId,
+        destinatario_id: destinatarioId,
+        status: 'pendente',
+        created_at: agora,
+        updated_at: agora,
+      };
+      amizades.push(amizade);
+      return json({ mensagem: 'Solicitação de amizade enviada.', amizade }, 201);
+    },
+  },
+  {
+    metodo: 'POST',
+    caminho: '/amizades/:id/aceitar',
+    tratar: ({ params, usuarioId }) => {
+      const amizade = amizades.find(
+        (a) =>
+          a.id === Number(params.id) && a.destinatario_id === usuarioId && a.status === 'pendente',
+      );
+      if (!amizade) return mensagem(404, 'Solicitação não encontrada ou não pode ser aceita.');
+      amizade.status = 'aceita';
+      amizade.updated_at = new Date().toISOString();
+      return json({ mensagem: 'Solicitação de amizade aceita.', amizade });
     },
   },
   {
     metodo: 'GET',
-    caminho: '/usuarios/me',
-    tratar: ({ usuarioId }) => ok(usuarios.find((u) => u.id === usuarioId)),
+    caminho: '/amizades/solicitacoes',
+    tratar: ({ usuarioId }) =>
+      json({
+        solicitacoes: amizades
+          .filter((a) => a.destinatario_id === usuarioId && a.status === 'pendente')
+          .map((a) => ({ ...a, solicitante: resumo(usuarioPorId(a.solicitante_id)) })),
+      }),
   },
+  {
+    metodo: 'GET',
+    caminho: '/amizades',
+    tratar: ({ usuarioId }) =>
+      json({
+        amizades: amizades
+          .filter(
+            (a) =>
+              a.status === 'aceita' &&
+              (a.solicitante_id === usuarioId || a.destinatario_id === usuarioId),
+          )
+          .map((a) => ({
+            ...a,
+            solicitante: resumo(usuarioPorId(a.solicitante_id)),
+            destinatario: resumo(usuarioPorId(a.destinatario_id)),
+          })),
+      }),
+  },
+  // ---------- Postagens (PENDENTE no back: so existem aqui) ----------
   {
     metodo: 'GET',
     caminho: '/feed',
@@ -139,7 +357,7 @@ const rotas: Rota[] = [
 
       const novo: Post = {
         id: Math.max(0, ...posts.map((p) => p.id)) + 1,
-        autor: autor(usuarios.find((u) => u.id === usuarioId)!),
+        autor: autor(usuarioPorId(usuarioId)!),
         conteudo: texto,
         criado_em: new Date().toISOString(),
         curtidas: 0,
@@ -207,7 +425,7 @@ const rotas: Rota[] = [
         const lista = comentariosDe(post);
         const novo: Comentario = {
           id: Math.max(post.id * 10_000, ...lista.map((c) => c.id)) + 1,
-          autor: autor(usuarios.find((u) => u.id === usuarioId)!),
+          autor: autor(usuarioPorId(usuarioId)!),
           conteudo: texto,
           criado_em: new Date().toISOString(),
         };
@@ -236,13 +454,13 @@ export function responder(requisicao: Requisicao): RespostaBruta {
     const params = casar(rota.caminho, requisicao.caminho);
     if (!params) continue;
 
-    let usuarioId = '';
+    let usuarioId = -1;
     if (!rota.publica) {
-      const auth = autenticar(requisicao.token);
-      if ('falha' in auth) return auth.falha;
-      usuarioId = auth.usuarioId;
+      const autenticado = autenticar(requisicao.token);
+      if (autenticado === null) return NAO_AUTENTICADO;
+      usuarioId = autenticado;
     }
     return rota.tratar({ requisicao, params, query: requisicao.query ?? {}, usuarioId });
   }
-  return erro(404, 'NAO_ENCONTRADO', 'Recurso nao encontrado.');
+  return { status: 404, corpo: { message: 'Not Found' } };
 }

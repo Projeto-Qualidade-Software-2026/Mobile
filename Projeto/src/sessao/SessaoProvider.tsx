@@ -1,11 +1,20 @@
 import { createContext, use, useCallback, useEffect, useMemo, useState, type PropsWithChildren } from 'react';
 
-import { aoNaoAutorizado, api, type CredenciaisLogin, type Usuario } from '@/api';
+import {
+  aoNaoAutorizado,
+  api,
+  type CredenciaisLogin,
+  type DadosCadastro,
+  type DadosPerfil,
+  type Usuario,
+} from '@/api';
 
 interface Sessao {
   usuario: Usuario | null;
   carregando: boolean;
   entrar: (credenciais: CredenciaisLogin) => Promise<void>;
+  cadastrar: (dados: DadosCadastro) => Promise<void>;
+  atualizarPerfil: (dados: DadosPerfil) => Promise<void>;
   sair: () => Promise<void>;
 }
 
@@ -41,14 +50,22 @@ export function SessaoProvider({ children }: PropsWithChildren) {
     setUsuario(await api.auth.entrar(credenciais));
   }, []);
 
+  const cadastrar = useCallback(async (dados: DadosCadastro) => {
+    setUsuario(await api.auth.cadastrar(dados));
+  }, []);
+
+  const atualizarPerfil = useCallback(async (dados: DadosPerfil) => {
+    setUsuario(await api.usuarios.atualizarPerfil(dados));
+  }, []);
+
   const sair = useCallback(async () => {
     await api.auth.sair();
     setUsuario(null);
   }, []);
 
   const valor = useMemo(
-    () => ({ usuario, carregando, entrar, sair }),
-    [usuario, carregando, entrar, sair],
+    () => ({ usuario, carregando, entrar, cadastrar, atualizarPerfil, sair }),
+    [usuario, carregando, entrar, cadastrar, atualizarPerfil, sair],
   );
 
   return <SessaoContexto value={valor}>{children}</SessaoContexto>;

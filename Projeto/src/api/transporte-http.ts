@@ -11,7 +11,8 @@ function montarQuery(query?: Query): string {
 }
 
 export function criarTransporteHttp(baseUrl: string): Transporte {
-  const raiz = `${baseUrl.replace(/\/+$/, '')}/api/v1`;
+  // Rotas do Laravel ficam em /api (routes/api.php).
+  const raiz = `${baseUrl.replace(/\/+$/, '')}/api`;
 
   return async ({ metodo, caminho, query, corpo, token }) => {
     const headers: Record<string, string> = { Accept: 'application/json' };

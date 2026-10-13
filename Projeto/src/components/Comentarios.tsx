@@ -126,7 +126,7 @@ export function Comentarios({ postId, onComentado }: Props) {
       )}
 
       <View style={styles.escrever}>
-        {usuario ? <Avatar nome={usuario.nome} url={usuario.avatarUrl} tamanho={32} /> : null}
+        {usuario ? <Avatar nome={usuario.nome} url={null} tamanho={32} /> : null}
         <TextInput
           style={styles.campo}
           placeholder="Escreva um comentario..."

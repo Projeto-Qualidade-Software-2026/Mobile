@@ -1,17 +1,24 @@
-import { ApiErro, CODIGOS_CLIENTE } from './erros';
+import { ApiErro, CODIGOS_CLIENTE, codigoDoStatus } from './erros';
 import { transporteMock } from './mock/transporte-mock';
 import { limparToken, obterToken } from './token';
-import type { CorpoErro, RespostaSucesso } from './tipos';
+import type { CorpoErro, CorpoErroBack } from './tipos';
 import type { Requisicao, Transporte } from './transporte';
 import { criarTransporteHttp } from './transporte-http';
 
-// Sem EXPO_PUBLIC_API_URL o app roda contra o mock. Quando o back subir, basta definir a URL.
+// Sem EXPO_PUBLIC_API_URL o app roda inteiro contra o mock. Com a URL, as rotas que o
+// back ja tem (auth, perfil, amizades) vao para ele e as de postagens seguem no mock.
 const urlApi = process.env.EXPO_PUBLIC_API_URL;
 
-let transporte: Transporte = urlApi ? criarTransporteHttp(urlApi) : transporteMock;
+export const usandoBackReal = !!urlApi;
 
+let transporte: Transporte = urlApi ? criarTransporteHttp(urlApi) : transporteMock;
+// PENDENTE: postagens, curtidas e comentarios ainda nao existem no back.
+let transporteSimulado: Transporte = transporteMock;
+
+// Usado nos testes: troca os dois transportes de uma vez.
 export function definirTransporte(novo: Transporte): void {
   transporte = novo;
+  transporteSimulado = novo;
 }
 
 type Ouvinte = () => void;
@@ -23,28 +30,53 @@ export function aoNaoAutorizado(ouvinte: Ouvinte): () => void {
   return () => ouvintesNaoAutorizado.delete(ouvinte);
 }
 
-function ehSucesso(corpo: unknown): corpo is RespostaSucesso<unknown, unknown> {
-  return typeof corpo === 'object' && corpo !== null && 'dados' in corpo;
+function ehObjeto(corpo: unknown): corpo is Record<string, unknown> {
+  return typeof corpo === 'object' && corpo !== null && !Array.isArray(corpo);
 }
 
-function ehErro(corpo: unknown): corpo is CorpoErro {
-  if (typeof corpo !== 'object' || corpo === null || !('erro' in corpo)) return false;
-  const { erro } = corpo as { erro: unknown };
-  return typeof erro === 'object' && erro !== null && 'codigo' in erro && 'mensagem' in erro;
+function ehErroEnvelope(corpo: unknown): corpo is CorpoErro {
+  if (!ehObjeto(corpo) || !ehObjeto(corpo.erro)) return false;
+  return 'codigo' in corpo.erro && 'mensagem' in corpo.erro;
+}
+
+// Laravel: { mensagem } nos controllers; { message, errors } na validacao (422).
+function mensagemDoBack(corpo: CorpoErroBack): string | null {
+  const primeiroErro = corpo.errors ? Object.values(corpo.errors)[0]?.[0] : undefined;
+  return primeiroErro ?? corpo.mensagem ?? corpo.message ?? null;
+}
+
+function erroDaResposta(status: number, corpo: unknown): ApiErro {
+  if (ehErroEnvelope(corpo)) {
+    return new ApiErro(corpo.erro.codigo, corpo.erro.mensagem, status, corpo.erro.motivo);
+  }
+  const mensagem = ehObjeto(corpo) ? mensagemDoBack(corpo as CorpoErroBack) : null;
+  if (status === 401 && (!mensagem || mensagem === 'Unauthenticated.')) {
+    return new ApiErro(codigoDoStatus(status), 'Sua sessao expirou. Faca login novamente.', status);
+  }
+  if (mensagem) return new ApiErro(codigoDoStatus(status), mensagem, status);
+  return new ApiErro(CODIGOS_CLIENTE.respostaInvalida, 'Resposta inesperada do servidor.', status);
 }
 
 export interface Opcoes extends Omit<Requisicao, 'token'> {
   // Rotas publicas (ex.: login) nao enviam token e um 401 nelas nao derruba a sessao.
   publica?: boolean;
+  // Rotas que ainda nao existem no back: sempre respondidas pelo mock.
+  simulada?: boolean;
 }
 
-export async function requisitar<T, M = undefined>(opcoes: Opcoes): Promise<RespostaSucesso<T, M>> {
-  const { publica = false, ...requisicao } = opcoes;
+// Devolve o corpo JSON da resposta. "valido" confere o formato esperado; fora dele
+// vira RESPOSTA_INVALIDA.
+export async function requisitar<T>(
+  opcoes: Opcoes,
+  valido: (corpo: unknown) => boolean = ehObjeto,
+): Promise<T> {
+  const { publica = false, simulada = false, ...requisicao } = opcoes;
   const token = publica ? null : await obterToken();
+  const enviar = simulada ? transporteSimulado : transporte;
 
   let resposta;
   try {
-    resposta = await transporte({ ...requisicao, token });
+    resposta = await enviar({ ...requisicao, token });
   } catch {
     throw new ApiErro(
       CODIGOS_CLIENTE.semConexao,
@@ -60,13 +92,10 @@ export async function requisitar<T, M = undefined>(opcoes: Opcoes): Promise<Resp
   }
 
   if (status >= 200 && status < 300) {
-    if (status === 204) return { dados: undefined as T, meta: undefined as M };
-    if (ehSucesso(corpo)) return corpo as RespostaSucesso<T, M>;
+    if (status === 204) return undefined as T;
+    if (valido(corpo)) return corpo as T;
     throw new ApiErro(CODIGOS_CLIENTE.respostaInvalida, 'Resposta inesperada do servidor.', status);
   }
 
-  if (ehErro(corpo)) {
-    throw new ApiErro(corpo.erro.codigo, corpo.erro.mensagem, status, corpo.erro.motivo);
-  }
-  throw new ApiErro(CODIGOS_CLIENTE.respostaInvalida, 'Resposta inesperada do servidor.', status);
+  throw erroDaResposta(status, corpo);
 }

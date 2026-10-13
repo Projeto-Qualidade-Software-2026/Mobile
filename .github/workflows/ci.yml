@@ -2,9 +2,14 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, develop]
   pull_request:
-    branches: [main]
+    branches: [main, develop]
+
+# Um push novo na mesma branch cancela a execução anterior, que ficou obsoleta.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 defaults:
   run:
@@ -14,10 +19,12 @@ env:
   NODE_VERSION: '22'
   NPM_VERSION: '11.6.2'
 
+# Todos os jobs rodam em paralelo: o tempo total é o do mais lento (~2 min).
 jobs:
   lint:
-    name: Lint
+    name: Lint e arquitetura
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -27,11 +34,13 @@ jobs:
           cache-dependency-path: Projeto/package-lock.json
       - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
+      # Inclui as regras de camada do eslint.config.js: telas só falam com o back por "@/api".
       - run: npm run lint
 
   typecheck:
     name: Type check
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -44,8 +53,9 @@ jobs:
       - run: npm run typecheck
 
   test:
-    name: Tests
+    name: Testes e cobertura
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -55,12 +65,20 @@ jobs:
           cache-dependency-path: Projeto/package-lock.json
       - run: npm install -g npm@${{ env.NPM_VERSION }}
       - run: npm ci
-      - run: npm test -- --ci --coverage
+      # Reprova se a cobertura cair abaixo do coverageThreshold do package.json.
+      - run: npm test -- --ci --coverage --coverageReporters=text-summary --coverageReporters=lcov
+      - name: Relatório de cobertura
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cobertura-mobile
+          path: Projeto/coverage/lcov-report
+          if-no-files-found: ignore
 
   build:
     name: Expo export
-    needs: [lint, typecheck, test]
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-node@v5
@@ -72,3 +90,26 @@ jobs:
       - run: npm ci
       - name: Bundle app JS (Android + iOS)
         run: npx expo export --platform all
+
+  seguranca:
+    name: Segurança
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
+      # Não bloqueante: as vulnerabilidades atuais vêm todas de dependências do Expo/React Native
+      # e só somem atualizando o SDK do Expo. O relatório fica visível no resumo da execução.
+      - name: Vulnerabilidades nas dependências (npm audit)
+        run: |
+          npm audit --omit=dev --audit-level=critical || echo "::warning title=npm audit::Há vulnerabilidades em dependências de produção (veja o log). Avalie atualizar o SDK do Expo."
+      - name: Nenhum .env com segredo versionado
+        working-directory: .
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\.local|\.production)?$'; then
+            echo "::error title=Segredo versionado::Arquivo .env commitado. Remova-o do repositório."
+            exit 1
+          fi

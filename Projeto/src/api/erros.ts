@@ -4,6 +4,23 @@ export const CODIGOS_CLIENTE = {
   respostaInvalida: 'RESPOSTA_INVALIDA',
 } as const;
 
+// O back (Laravel) nao manda codigo de erro, so a mensagem: o codigo sai do status HTTP.
+export const CODIGOS_HTTP = {
+  naoAutenticado: 'NAO_AUTENTICADO',
+  validacao: 'VALIDACAO',
+  naoEncontrado: 'NAO_ENCONTRADO',
+  conflito: 'CONFLITO',
+  erroServidor: 'ERRO_SERVIDOR',
+} as const;
+
+export function codigoDoStatus(status: number): string {
+  if (status === 401) return CODIGOS_HTTP.naoAutenticado;
+  if (status === 422) return CODIGOS_HTTP.validacao;
+  if (status === 404) return CODIGOS_HTTP.naoEncontrado;
+  if (status === 409) return CODIGOS_HTTP.conflito;
+  return CODIGOS_HTTP.erroServidor;
+}
+
 export class ApiErro extends Error {
   readonly codigo: string;
   readonly status: number;

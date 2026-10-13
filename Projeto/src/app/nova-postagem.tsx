@@ -151,7 +151,7 @@ export default function NovaPostagem() {
         </View>
 
         <View style={styles.corpo}>
-          {usuario ? <Avatar nome={usuario.nome} url={usuario.avatarUrl} tamanho={56} /> : null}
+          {usuario ? <Avatar nome={usuario.nome} url={null} tamanho={56} /> : null}
           <View style={styles.colunaTexto}>
             <TextInput
               style={styles.campo}

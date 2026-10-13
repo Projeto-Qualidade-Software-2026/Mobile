@@ -1,5 +1,8 @@
 import { requisitar } from './cliente';
-import type { Comentario, MetaPaginacao, NovoComentario } from './tipos';
+import { ehEnvelope } from './posts';
+import type { Comentario, MetaPaginacao, NovoComentario, RespostaSucesso } from './tipos';
+
+// PENDENTE: como as postagens, comentarios ainda nao existem no back e vem do mock.
 
 export interface PaginaComentarios {
   comentarios: Comentario[];
@@ -12,19 +15,27 @@ export async function listar(
   cursor?: string | null,
   limite = 20,
 ): Promise<PaginaComentarios> {
-  const { dados, meta } = await requisitar<Comentario[], MetaPaginacao>({
-    metodo: 'GET',
-    caminho: `/postagens/${postId}/comentarios`,
-    query: { cursor: cursor ?? undefined, limite },
-  });
+  const { dados, meta } = await requisitar<RespostaSucesso<Comentario[], MetaPaginacao>>(
+    {
+      metodo: 'GET',
+      caminho: `/postagens/${postId}/comentarios`,
+      query: { cursor: cursor ?? undefined, limite },
+      simulada: true,
+    },
+    ehEnvelope,
+  );
   return { comentarios: dados, proximoCursor: meta.proximo_cursor };
 }
 
 export async function criar(postId: number, conteudo: string): Promise<Comentario> {
-  const { dados } = await requisitar<Comentario>({
-    metodo: 'POST',
-    caminho: `/postagens/${postId}/comentarios`,
-    corpo: { conteudo } satisfies NovoComentario,
-  });
+  const { dados } = await requisitar<RespostaSucesso<Comentario>>(
+    {
+      metodo: 'POST',
+      caminho: `/postagens/${postId}/comentarios`,
+      corpo: { conteudo } satisfies NovoComentario,
+      simulada: true,
+    },
+    ehEnvelope,
+  );
   return dados;
 }

@@ -1,7 +1,7 @@
-import type { AutorPost, Comentario, MotivoReprovacao, Post, Usuario } from '../tipos';
+import type { Amizade, AutorPost, Comentario, MotivoReprovacao, Post, Usuario } from '../tipos';
 
-// Dados falsos compartilhados com o web (T-027). Toda conta usa a senha abaixo.
-export const SENHA_MOCK = '123456';
+// Dados falsos compartilhados com o web. Toda conta usa a senha abaixo.
+export const SENHA_MOCK = '12345678';
 
 // Login com este e-mail gera um token que expira em 1 minuto: serve para ver o 401 global.
 export const EMAIL_TOKEN_CURTO = 'expira@teste.com';
@@ -17,46 +17,49 @@ export const PALAVRAS_REPROVADAS: Record<string, MotivoReprovacao> = {
 };
 export const GATILHO_MODERACAO_INDISPONIVEL = '#indisponivel';
 
-export const usuarios: Usuario[] = [
+// Mesmo formato do back (GET /perfil), mais a foto que so o mock conhece.
+export interface UsuarioMock extends Usuario {
+  avatarUrl: string | null;
+}
+
+export const usuarios: UsuarioMock[] = [
   {
-    id: 'u1',
+    id: 1,
     nome: 'Ana Souza',
-    usuario: 'anasouza',
+    identificador_publico: 'anasouza',
     email: 'ana@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=47',
-    bio: 'Designer e fotografa nas horas vagas.',
-    seguidores: 3201,
-    seguindo: 180,
-    publicacoes: 42,
   },
   {
-    id: 'u2',
+    id: 2,
     nome: 'Bruno Lima',
-    usuario: 'brunolima',
+    identificador_publico: 'brunolima',
     email: 'bruno@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=12',
-    bio: 'Dev front-end.',
-    seguidores: 1250000,
-    seguindo: 312,
-    publicacoes: 518,
   },
   {
-    id: 'u3',
+    id: 3,
     nome: 'Carla Mendes',
-    usuario: 'carlamendes',
+    identificador_publico: 'carlamendes',
     email: EMAIL_TOKEN_CURTO,
     avatarUrl: null,
-    bio: '',
-    seguidores: 87,
-    seguindo: 95,
-    publicacoes: 3,
   },
 ];
 
-// No contrato do feed o id do autor e numerico ("u1" -> 1).
-export function autor(usuario: Usuario): AutorPost {
-  const { id, nome, usuario: handle, avatarUrl } = usuario;
-  return { id: Number(id.slice(1)), nome, usuario: handle, avatar_url: avatarUrl };
+// Ana e amiga do Bruno; a Carla mandou uma solicitacao para a Ana.
+const criadaEm = new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString();
+export const amizades: Amizade[] = [
+  { id: 1, solicitante_id: 1, destinatario_id: 2, status: 'aceita', created_at: criadaEm, updated_at: criadaEm },
+  { id: 2, solicitante_id: 3, destinatario_id: 1, status: 'pendente', created_at: criadaEm, updated_at: criadaEm },
+];
+
+export function autor(usuario: Usuario & { avatarUrl?: string | null }): AutorPost {
+  return {
+    id: usuario.id,
+    nome: usuario.nome,
+    usuario: usuario.identificador_publico,
+    avatar_url: usuario.avatarUrl ?? null,
+  };
 }
 
 const MINUTO = 60_000;
