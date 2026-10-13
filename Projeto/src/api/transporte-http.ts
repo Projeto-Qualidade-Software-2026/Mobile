@@ -1,0 +1,45 @@
+import type { Query, Transporte } from './transporte';
+
+const TIMEOUT_MS = 15_000;
+
+function montarQuery(query?: Query): string {
+  if (!query) return '';
+  const partes = Object.entries(query)
+    .filter(([, valor]) => valor !== undefined)
+    .map(([chave, valor]) => `${encodeURIComponent(chave)}=${encodeURIComponent(String(valor))}`);
+  return partes.length ? `?${partes.join('&')}` : '';
+}
+
+export function criarTransporteHttp(baseUrl: string): Transporte {
+  // Rotas do Laravel ficam em /api (routes/api.php).
+  const raiz = `${baseUrl.replace(/\/+$/, '')}/api`;
+
+  return async ({ metodo, caminho, query, corpo, token }) => {
+    const headers: Record<string, string> = { Accept: 'application/json' };
+    if (corpo !== undefined) headers['Content-Type'] = 'application/json';
+    if (token) headers.Authorization = `Bearer ${token}`;
+
+    const controle = new AbortController();
+    const timeout = setTimeout(() => controle.abort(), TIMEOUT_MS);
+    try {
+      const resposta = await fetch(`${raiz}${caminho}${montarQuery(query)}`, {
+        method: metodo,
+        headers,
+        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        signal: controle.signal,
+      });
+      const texto = await resposta.text();
+      let json: unknown = null;
+      if (texto) {
+        try {
+          json = JSON.parse(texto);
+        } catch {
+          json = null;
+        }
+      }
+      return { status: resposta.status, corpo: json };
+    } finally {
+      clearTimeout(timeout);
+    }
+  };
+}
