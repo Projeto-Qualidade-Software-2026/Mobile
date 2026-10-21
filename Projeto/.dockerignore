@@ -6,3 +6,6 @@ android
 ios
 .git
 *.log
+.env*.local
+coverage
+fly.toml
