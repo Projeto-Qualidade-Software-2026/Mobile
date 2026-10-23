@@ -21,11 +21,14 @@ import {
   CODIGOS_POSTAGEM,
   LIMITE_CONTEUDO,
   mensagemDeErro,
+  type ArquivoLocal,
   type MotivoReprovacao,
 } from '@/api';
 import { Avatar } from '@/components/Avatar';
+import { CapaVideo } from '@/components/Video';
 import { useSessao } from '@/sessao/SessaoProvider';
-import { cores } from '@/tema';
+import { useEstilos, useTema } from '@/aparencia/TemaProvider';
+import type { Cores } from '@/tema';
 
 const NOMES_MOTIVO: Record<MotivoReprovacao, string> = {
   violencia: 'Violencia',
@@ -51,18 +54,14 @@ function interpretarFalha(erro: unknown): Falha {
   return { tipo: 'outra', mensagem: mensagemDeErro(erro) };
 }
 
-interface Foto {
-  // uri local para a previa; dataUri e o que vai no envio.
-  uri: string;
-  dataUri: string;
-}
-
 // Folha que sobe por cima do feed, como no mockup.
 export default function NovaPostagem() {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
   const { usuario } = useSessao();
   const insets = useSafeAreaInsets();
   const [texto, setTexto] = useState('');
-  const [foto, setFoto] = useState<Foto | null>(null);
+  const [anexo, setAnexo] = useState<ArquivoLocal | null>(null);
   const [analisando, setAnalisando] = useState(false);
   const [falha, setFalha] = useState<Falha | null>(null);
 
@@ -79,14 +78,14 @@ export default function NovaPostagem() {
     if (!analisando) router.back();
   }
 
-  // Em qualquer falha o texto (e a foto) ficam: redigitar no celular e pior ainda.
+  // Em qualquer falha o texto (e a foto/video) ficam: redigitar no celular e pior ainda.
   async function publicar() {
     if (!podePublicar) return;
     setAnalisando(true);
     setFalha(null);
     try {
       // 201: a api avisa o feed, que insere o post no topo.
-      await api.posts.criarPostagem(texto.trim(), foto?.dataUri);
+      await api.posts.criarPostagem(texto.trim(), anexo);
       router.back();
     } catch (e) {
       setFalha(interpretarFalha(e));
@@ -99,19 +98,16 @@ export default function NovaPostagem() {
     publicar();
   }
 
-  async function escolherFoto() {
+  async function escolherMidia() {
     const resultado = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
+      mediaTypes: ['images', 'videos'],
       quality: 0.7,
-      base64: true,
+      videoMaxDuration: 60,
     });
     if (resultado.canceled) return;
     const [arquivo] = resultado.assets;
-    if (!arquivo?.base64) return;
-    setFoto({
-      uri: arquivo.uri,
-      dataUri: `data:${arquivo.mimeType ?? 'image/jpeg'};base64,${arquivo.base64}`,
-    });
+    if (!arquivo) return;
+    setAnexo({ tipo: arquivo.type === 'video' ? 'video' : 'imagem', uri: arquivo.uri });
     if (falha?.tipo === 'reprovado') setFalha(null);
   }
 
@@ -168,19 +164,25 @@ export default function NovaPostagem() {
               }}
               editable={!analisando}
             />
-            {foto ? (
+            {anexo ? (
               <View>
-                <Image
-                  source={{ uri: foto.uri }}
-                  style={styles.previa}
-                  accessibilityLabel="Foto anexada"
-                />
+                {anexo.tipo === 'video' ? (
+                  <View accessible accessibilityLabel="Video anexado">
+                    <CapaVideo style={styles.previa} />
+                  </View>
+                ) : (
+                  <Image
+                    source={{ uri: anexo.uri }}
+                    style={styles.previa}
+                    accessibilityLabel="Foto anexada"
+                  />
+                )}
                 <Pressable
                   style={styles.removerFoto}
-                  onPress={() => setFoto(null)}
+                  onPress={() => setAnexo(null)}
                   disabled={analisando}
                   accessibilityRole="button"
-                  accessibilityLabel="Remover foto">
+                  accessibilityLabel={anexo.tipo === 'video' ? 'Remover video' : 'Remover foto'}>
                   <Ionicons name="close" size={16} color={cores.sobrePrimaria} />
                 </Pressable>
               </View>
@@ -190,7 +192,7 @@ export default function NovaPostagem() {
 
         {analisando ? (
           <View style={styles.aviso} accessibilityLiveRegion="polite">
-            <ActivityIndicator color={cores.primaria} />
+            <ActivityIndicator color={cores.destaque} />
             <Text style={styles.textoAviso}>Analisando seu post...</Text>
           </View>
         ) : null}
@@ -213,12 +215,12 @@ export default function NovaPostagem() {
 
         <View style={styles.rodape}>
           <Pressable
-            onPress={escolherFoto}
+            onPress={escolherMidia}
             disabled={analisando}
             hitSlop={12}
             accessibilityRole="button"
-            accessibilityLabel="Adicionar foto">
-            <Ionicons name="image-outline" size={24} color={cores.primaria} />
+            accessibilityLabel="Adicionar foto ou video">
+            <Ionicons name="image-outline" size={24} color={cores.destaque} />
           </Pressable>
           <Text
             style={[styles.contador, passouLimite && styles.contadorExcedido]}
@@ -231,70 +233,71 @@ export default function NovaPostagem() {
   );
 }
 
-const styles = StyleSheet.create({
-  tela: { flex: 1, justifyContent: 'flex-end' },
-  fundo: { ...StyleSheet.absoluteFill, backgroundColor: cores.sombra },
-  folha: {
-    backgroundColor: cores.fundo,
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    maxHeight: '85%',
-  },
-  cabecalho: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-    borderBottomColor: cores.borda,
-  },
-  titulo: { fontSize: 16, fontWeight: '700', color: cores.texto },
-  botao: {
-    backgroundColor: cores.primaria,
-    borderRadius: 18,
-    paddingHorizontal: 18,
-    paddingVertical: 8,
-  },
-  botaoDesabilitado: { opacity: 0.4 },
-  textoBotao: { color: cores.sobrePrimaria, fontSize: 15, fontWeight: '600' },
-  corpo: { flexDirection: 'row', gap: 12, padding: 16 },
-  colunaTexto: { flex: 1, gap: 12 },
-  campo: { minHeight: 80, maxHeight: 200, fontSize: 16, lineHeight: 22, color: cores.texto },
-  previa: { width: '100%', aspectRatio: 16 / 10, borderRadius: 12, backgroundColor: cores.borda },
-  removerFoto: {
-    position: 'absolute',
-    top: 8,
-    right: 8,
-    width: 28,
-    height: 28,
-    borderRadius: 14,
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: cores.sombra,
-  },
-  aviso: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    marginHorizontal: 16,
-    marginBottom: 8,
-    padding: 12,
-    borderRadius: 10,
-    backgroundColor: cores.borda,
-  },
-  avisoErro: { backgroundColor: cores.fundoErro },
-  textosAviso: { flex: 1, gap: 2 },
-  textoAviso: { color: cores.texto },
-  textoErro: { color: cores.erro },
-  link: { color: cores.primaria, fontWeight: '600' },
-  rodape: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingTop: 4,
-  },
-  contador: { color: cores.textoSecundario },
-  contadorExcedido: { color: cores.erro, fontWeight: '600' },
-});
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    tela: { flex: 1, justifyContent: 'flex-end' },
+    fundo: { ...StyleSheet.absoluteFill, backgroundColor: cores.sombra },
+    folha: {
+      backgroundColor: cores.fundo,
+      borderTopLeftRadius: 20,
+      borderTopRightRadius: 20,
+      maxHeight: '85%',
+    },
+    cabecalho: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: cores.borda,
+    },
+    titulo: { fontSize: 16, fontWeight: '700', color: cores.texto },
+    botao: {
+      backgroundColor: cores.primaria,
+      borderRadius: 18,
+      paddingHorizontal: 18,
+      paddingVertical: 8,
+    },
+    botaoDesabilitado: { opacity: 0.4 },
+    textoBotao: { color: cores.sobrePrimaria, fontSize: 15, fontWeight: '600' },
+    corpo: { flexDirection: 'row', gap: 12, padding: 16 },
+    colunaTexto: { flex: 1, gap: 12 },
+    campo: { minHeight: 80, maxHeight: 200, fontSize: 16, lineHeight: 22, color: cores.texto },
+    previa: { width: '100%', aspectRatio: 16 / 10, borderRadius: 12, backgroundColor: cores.borda },
+    removerFoto: {
+      position: 'absolute',
+      top: 8,
+      right: 8,
+      width: 28,
+      height: 28,
+      borderRadius: 14,
+      alignItems: 'center',
+      justifyContent: 'center',
+      backgroundColor: cores.sombra,
+    },
+    aviso: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      marginHorizontal: 16,
+      marginBottom: 8,
+      padding: 12,
+      borderRadius: 10,
+      backgroundColor: cores.borda,
+    },
+    avisoErro: { backgroundColor: cores.fundoErro },
+    textosAviso: { flex: 1, gap: 2 },
+    textoAviso: { color: cores.texto },
+    textoErro: { color: cores.erro },
+    link: { color: cores.destaque, fontWeight: '600' },
+    rodape: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'space-between',
+      paddingHorizontal: 16,
+      paddingTop: 4,
+    },
+    contador: { color: cores.textoSecundario },
+    contadorExcedido: { color: cores.erro, fontWeight: '600' },
+  });

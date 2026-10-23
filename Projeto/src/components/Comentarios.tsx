@@ -1,23 +1,29 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type Ref } from 'react';
 import { ActivityIndicator, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { api, mensagemDeErro, type Comentario } from '@/api';
 import { Avatar } from '@/components/Avatar';
 import { tempoRelativo } from '@/lib/formatacao';
 import { useSessao } from '@/sessao/SessaoProvider';
-import { cores } from '@/tema';
+import { useEstilos, useTema } from '@/aparencia/TemaProvider';
+import type { Cores } from '@/tema';
 
-// Pagina pequena: os comentarios abrem dentro do feed, abaixo do post.
+// Pagina pequena por padrao: no feed os comentarios abrem abaixo do post.
 const POR_PAGINA = 5;
 
 interface Props {
   postId: number;
   onComentado: () => void;
+  porPagina?: number;
+  // Para quem estiver fora focar o campo (ex.: balao do post aberto).
+  campoRef?: Ref<TextInput>;
 }
 
 // Conversa do post: mais antigos primeiro; "Ver mais" traz os seguintes.
-export function Comentarios({ postId, onComentado }: Props) {
+export function Comentarios({ postId, onComentado, porPagina = POR_PAGINA, campoRef }: Props) {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
   const { usuario } = useSessao();
   const [comentarios, setComentarios] = useState<Comentario[]>([]);
   // Enviados aqui que ainda nao chegaram por paginacao: ficam no fim da conversa.
@@ -39,7 +45,7 @@ export function Comentarios({ postId, onComentado }: Props) {
   const carregarInicio = useCallback(
     () =>
       api.comentarios
-        .listar(postId, null, POR_PAGINA)
+        .listar(postId, null, porPagina)
         .then(
           (pagina) => {
             setErro(null);
@@ -48,7 +54,7 @@ export function Comentarios({ postId, onComentado }: Props) {
           (e) => setErro(mensagemDeErro(e)),
         )
         .finally(() => setCarregando(false)),
-    [postId, receber],
+    [postId, porPagina, receber],
   );
 
   useEffect(() => {
@@ -59,7 +65,7 @@ export function Comentarios({ postId, onComentado }: Props) {
     if (!cursor || carregandoMais) return;
     setCarregandoMais(true);
     try {
-      const pagina = await api.comentarios.listar(postId, cursor, POR_PAGINA);
+      const pagina = await api.comentarios.listar(postId, cursor, porPagina);
       receber(pagina.comentarios, pagina.proximoCursor);
     } catch {
       // Mantem o botao "Ver mais" para tentar de novo.
@@ -128,6 +134,7 @@ export function Comentarios({ postId, onComentado }: Props) {
       <View style={styles.escrever}>
         {usuario ? <Avatar nome={usuario.nome} url={usuario.avatarUrl} tamanho={32} /> : null}
         <TextInput
+          ref={campoRef}
           style={styles.campo}
           placeholder="Escreva um comentario..."
           placeholderTextColor={cores.textoSecundario}
@@ -149,12 +156,12 @@ export function Comentarios({ postId, onComentado }: Props) {
           accessibilityLabel="Enviar comentario"
           accessibilityState={{ disabled: !podeEnviar }}>
           {enviando ? (
-            <ActivityIndicator color={cores.primaria} />
+            <ActivityIndicator color={cores.destaque} />
           ) : (
             <Ionicons
               name="send-outline"
               size={20}
-              color={podeEnviar ? cores.primaria : cores.textoSecundario}
+              color={podeEnviar ? cores.destaque : cores.textoSecundario}
             />
           )}
         </Pressable>
@@ -165,6 +172,7 @@ export function Comentarios({ postId, onComentado }: Props) {
 }
 
 function ItemComentario({ comentario }: { comentario: Comentario }) {
+  const styles = useEstilos(criarEstilos);
   return (
     <View style={styles.item}>
       <Avatar nome={comentario.autor.nome} url={comentario.autor.avatar_url} tamanho={32} />
@@ -182,41 +190,42 @@ function ItemComentario({ comentario }: { comentario: Comentario }) {
   );
 }
 
-const styles = StyleSheet.create({
-  secao: {
-    gap: 10,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: cores.borda,
-  },
-  espaco: { paddingVertical: 8 },
-  item: { flexDirection: 'row', gap: 10 },
-  balao: {
-    flex: 1,
-    gap: 2,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    backgroundColor: cores.fundoComentario,
-  },
-  nome: { fontSize: 14, fontWeight: '700', color: cores.texto },
-  tempo: { fontSize: 12, color: cores.textoSecundario },
-  conteudo: { fontSize: 14, lineHeight: 20, color: cores.texto },
-  vazio: { color: cores.textoSecundario, fontSize: 14 },
-  verMais: { fontSize: 14 },
-  link: { color: cores.primaria, fontWeight: '600' },
-  linhaErro: { gap: 6 },
-  textoErro: { color: cores.erro, fontSize: 13 },
-  escrever: { flexDirection: 'row', alignItems: 'center', gap: 10 },
-  campo: {
-    flex: 1,
-    borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: 20,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    fontSize: 14,
-    color: cores.texto,
-    backgroundColor: cores.fundoComentario,
-  },
-});
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    secao: {
+      gap: 10,
+      paddingTop: 12,
+      borderTopWidth: 1,
+      borderTopColor: cores.borda,
+    },
+    espaco: { paddingVertical: 8 },
+    item: { flexDirection: 'row', gap: 10 },
+    balao: {
+      flex: 1,
+      gap: 2,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+      borderRadius: 12,
+      backgroundColor: cores.fundoComentario,
+    },
+    nome: { fontSize: 14, fontWeight: '700', color: cores.texto },
+    tempo: { fontSize: 12, color: cores.textoSecundario },
+    conteudo: { fontSize: 14, lineHeight: 20, color: cores.texto },
+    vazio: { color: cores.textoSecundario, fontSize: 14 },
+    verMais: { fontSize: 14 },
+    link: { color: cores.destaque, fontWeight: '600' },
+    linhaErro: { gap: 6 },
+    textoErro: { color: cores.erro, fontSize: 13 },
+    escrever: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+    campo: {
+      flex: 1,
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 20,
+      paddingHorizontal: 14,
+      paddingVertical: 8,
+      fontSize: 14,
+      color: cores.texto,
+      backgroundColor: cores.fundoComentario,
+    },
+  });

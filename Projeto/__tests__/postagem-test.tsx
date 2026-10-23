@@ -1,3 +1,4 @@
+import * as ImagePicker from 'expo-image-picker';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
 import { ApiErro, aoPostagemCriada, api, LIMITE_CONTEUDO } from '@/api';
@@ -8,11 +9,13 @@ import type { Requisicao, RespostaBruta } from '@/api/transporte';
 
 jest.setTimeout(30_000);
 
+// O que a "galeria" devolve no proximo toque em "Adicionar foto ou video".
+let mockEscolhido: { uri: string; type: 'image' | 'video' } = {
+  uri: 'file:///foto.jpg',
+  type: 'image',
+};
 jest.mock('expo-image-picker', () => ({
-  launchImageLibraryAsync: jest.fn(async () => ({
-    canceled: false,
-    assets: [{ uri: 'file:///foto.jpg', base64: 'QUJD', mimeType: 'image/jpeg' }],
-  })),
+  launchImageLibraryAsync: jest.fn(async () => ({ canceled: false, assets: [mockEscolhido] })),
 }));
 
 // Repassa ao mock, mas deixa o teste decidir como /postagens responde.
@@ -186,14 +189,8 @@ describe('tela de nova postagem', () => {
   });
 });
 
-describe('foto na nova postagem', () => {
-  test('anexa a foto da galeria, mostra a previa e envia junto', async () => {
-    const enviados: Requisicao[] = [];
-    postagens = async (requisicao) => {
-      enviados.push(requisicao);
-      return transporteMock(requisicao);
-    };
-
+describe('foto e video na nova postagem', () => {
+  async function abrirComposicao() {
     await renderRouter('./src/app');
     await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
     await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
@@ -204,20 +201,37 @@ describe('foto na nova postagem', () => {
     await waitFor(() =>
       expect(screen.getByPlaceholderText('O que esta acontecendo na Toledo?')).toBeOnTheScreen(),
     );
+  }
 
-    await fireEvent.press(screen.getByRole('button', { name: 'Adicionar foto' }));
-    await waitFor(() => expect(screen.getByLabelText('Foto anexada')).toBeOnTheScreen());
+  test.each<[string, 'image' | 'video', 'imagem' | 'video', string, string]>([
+    ['foto', 'image', 'imagem', 'file:///foto.jpg', 'Foto anexada'],
+    ['video', 'video', 'video', 'file:///video.mp4', 'Video anexado'],
+  ])(
+    '%s: a galeria oferece, mostra a previa, sobe o arquivo e publica com a midia',
+    async (_nome, tipoGaleria, tipo, uri, previa) => {
+      mockEscolhido = { uri, type: tipoGaleria };
+      const enviados: Requisicao[] = [];
+      postagens = async (requisicao) => {
+        enviados.push(requisicao);
+        return transporteMock(requisicao);
+      };
+      await abrirComposicao();
 
-    await fireEvent.changeText(
-      screen.getByPlaceholderText('O que esta acontecendo na Toledo?'),
-      'Post com foto',
-    );
-    await fireEvent.press(screen.getByRole('button', { name: 'Publicar' }));
+      await fireEvent.press(screen.getByRole('button', { name: 'Adicionar foto ou video' }));
+      await waitFor(() => expect(screen.getByLabelText(previa)).toBeOnTheScreen());
+      // A galeria e aberta pedindo fotos e videos.
+      expect(ImagePicker.launchImageLibraryAsync).toHaveBeenLastCalledWith(
+        expect.objectContaining({ mediaTypes: ['images', 'videos'] }),
+      );
 
-    await waitFor(() => expect(screen.getByText('Post com foto')).toBeOnTheScreen());
-    expect(enviados[0].corpo).toEqual({
-      conteudo: 'Post com foto',
-      imagem: 'data:image/jpeg;base64,QUJD',
-    });
-  });
+      await fireEvent.changeText(
+        screen.getByPlaceholderText('O que esta acontecendo na Toledo?'),
+        `Post com ${tipo}`,
+      );
+      await fireEvent.press(screen.getByRole('button', { name: 'Publicar' }));
+
+      await waitFor(() => expect(screen.getByText(`Post com ${tipo}`)).toBeOnTheScreen());
+      expect(enviados[0].corpo).toEqual({ conteudo: `Post com ${tipo}`, midia: { tipo, url: uri } });
+    },
+  );
 });

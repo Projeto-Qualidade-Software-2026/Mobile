@@ -120,3 +120,37 @@ test('atualizar sem conexao mantem as postagens e avisa que esta offline', async
   await waitFor(() => expect(screen.getByText('Voce esta offline')).toBeOnTheScreen());
   expect(screen.getAllByText(/Ana Souza/).length).toBeGreaterThan(0);
 });
+
+test('card mostra o selo do curso do autor ao lado do nome; sem curso, sem selo', async () => {
+  const base = {
+    criado_em: new Date().toISOString(),
+    curtidas: 0,
+    comentarios: 0,
+    curtido_por_mim: false,
+  };
+  feed = async () => ({
+    status: 200,
+    corpo: {
+      dados: [
+        {
+          ...base,
+          id: 1,
+          conteudo: 'post da Carla',
+          autor: { id: 3, nome: 'Carla Mendes', usuario: 'carlamendes', avatar_url: null, curso: 'Medicina' },
+        },
+        {
+          ...base,
+          id: 2,
+          conteudo: 'post sem curso',
+          autor: { id: 9, nome: 'Sem Curso', usuario: 'semcurso', avatar_url: null },
+        },
+      ],
+      meta: { proximo_cursor: null },
+    },
+  });
+  await entrarNoFeed();
+
+  await waitFor(() => expect(screen.getByText('post da Carla')).toBeOnTheScreen());
+  expect(screen.getByLabelText('Curso: Medicina')).toBeOnTheScreen();
+  expect(screen.queryAllByLabelText(/^Curso: /)).toHaveLength(1);
+});

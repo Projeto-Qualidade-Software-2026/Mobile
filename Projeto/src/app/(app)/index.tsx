@@ -10,14 +10,21 @@ import {
   type Post,
 } from '@/api';
 import { CardPost } from '@/components/CardPost';
-import { useCurtidas } from '@/lib/useCurtidas';
-import { cores } from '@/tema';
+import {
+  alternarCurtida,
+  contarComentario,
+  esquecerCurtidas,
+  useSincronizarPosts,
+} from '@/lib/postsSincronizados';
+import { useEstilos } from '@/aparencia/TemaProvider';
+import type { Cores } from '@/tema';
 
 function ehOffline(erro: unknown): boolean {
   return erro instanceof ApiErro && erro.codigo === CODIGOS_CLIENTE.semConexao;
 }
 
 export default function Feed() {
+  const styles = useEstilos(criarEstilos);
   const [posts, setPosts] = useState<Post[]>([]);
   const [cursor, setCursor] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
@@ -29,14 +36,8 @@ export default function Feed() {
   // Cada recarga da primeira pagina invalida paginas que ainda estejam a caminho.
   const geracao = useRef(0);
 
-  const curtidas = useCurtidas(setPosts);
-  const { esquecer: esquecerCurtidas } = curtidas;
-
-  const contarComentario = useCallback((postId: number) => {
-    setPosts((atuais) =>
-      atuais.map((p) => (p.id === postId ? { ...p, comentarios: p.comentarios + 1 } : p)),
-    );
-  }, []);
+  // Curtidas e comentarios feitos em qualquer tela (ex.: post aberto) chegam aqui.
+  useSincronizarPosts(setPosts);
 
   // Primeira pagina, sempre sem cursor (abertura, puxar para atualizar, tentar de novo).
   const carregarInicio = useCallback(() => {
@@ -64,7 +65,7 @@ export default function Feed() {
         setAtualizando(false);
         setCarregandoMais(false);
       });
-  }, [esquecerCurtidas]);
+  }, []);
 
   useEffect(() => {
     carregarInicio();
@@ -153,7 +154,7 @@ export default function Feed() {
         data={posts}
         keyExtractor={(post) => String(post.id)}
         renderItem={({ item }) => (
-          <CardPost post={item} onCurtir={curtidas.alternar} onComentado={contarComentario} />
+          <CardPost post={item} onCurtir={alternarCurtida} onComentado={contarComentario} />
         )}
         refreshing={atualizando}
         onRefresh={atualizar}
@@ -183,22 +184,23 @@ export default function Feed() {
   );
 }
 
-const styles = StyleSheet.create({
-  lista: { flex: 1, backgroundColor: cores.fundo },
-  listaVazia: { flexGrow: 1 },
-  centro: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 12,
-    padding: 24,
-    backgroundColor: cores.fundo,
-  },
-  titulo: { fontSize: 17, fontWeight: '600', color: cores.texto, textAlign: 'center' },
-  link: { color: cores.primaria, fontWeight: '600' },
-  centralizado: { textAlign: 'center' },
-  rodape: { paddingVertical: 16 },
-  faixa: { backgroundColor: cores.texto, paddingVertical: 8, paddingHorizontal: 16 },
-  textoFaixa: { color: cores.fundo, textAlign: 'center', fontSize: 13 },
-  secundario: { color: cores.textoSecundario, fontWeight: '400' },
-});
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    lista: { flex: 1, backgroundColor: cores.fundo },
+    listaVazia: { flexGrow: 1 },
+    centro: {
+      flex: 1,
+      alignItems: 'center',
+      justifyContent: 'center',
+      gap: 12,
+      padding: 24,
+      backgroundColor: cores.fundo,
+    },
+    titulo: { fontSize: 17, fontWeight: '600', color: cores.texto, textAlign: 'center' },
+    link: { color: cores.destaque, fontWeight: '600' },
+    centralizado: { textAlign: 'center' },
+    rodape: { paddingVertical: 16 },
+    faixa: { backgroundColor: cores.texto, paddingVertical: 8, paddingHorizontal: 16 },
+    textoFaixa: { color: cores.fundo, textAlign: 'center', fontSize: 13 },
+    secundario: { color: cores.textoSecundario, fontWeight: '400' },
+  });

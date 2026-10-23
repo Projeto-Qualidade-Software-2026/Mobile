@@ -1,4 +1,5 @@
 import { requisitar } from './cliente';
+import { enviarMidia, type ArquivoLocal } from './midias';
 import type { EstadoCurtida, MetaPaginacao, NovaPostagem, Post } from './tipos';
 
 // Limite de POST /postagens; acima disso o servidor responde 422 dados_invalidos.
@@ -37,10 +38,24 @@ export function aoPostagemCriada(ouvinte: OuvintePostagem): () => void {
 
 // Passa pela moderacao antes de gravar. Reprovado (422), moderacao fora (503) e
 // dados invalidos (422) chegam como ApiErro com o codigo de CODIGOS_POSTAGEM.
-export async function criarPostagem(conteudo: string, imagem?: string | null): Promise<Post> {
-  const corpo: NovaPostagem = imagem ? { conteudo, imagem } : { conteudo };
+// Com foto/video: o arquivo sobe primeiro e o post aponta para a url devolvida.
+export async function criarPostagem(
+  conteudo: string,
+  arquivo?: ArquivoLocal | null,
+): Promise<Post> {
+  const corpo: NovaPostagem = arquivo
+    ? { conteudo, midia: await enviarMidia(arquivo) }
+    : { conteudo };
   const { dados } = await requisitar<Post>({ metodo: 'POST', caminho: '/postagens', corpo });
   ouvintesPostagemCriada.forEach((ouvinte) => ouvinte(dados));
+  return dados;
+}
+
+// PENDENTE: rota definida pelo mobile (nao ha no contrato). Usada pelo post aberto
+// quando o post nao veio de uma lista (ex.: notificacao, pagina atualizada na web).
+// 404 nao_encontrado vira ApiErro.
+export async function buscar(postId: number): Promise<Post> {
+  const { dados } = await requisitar<Post>({ metodo: 'GET', caminho: `/postagens/${postId}` });
   return dados;
 }
 

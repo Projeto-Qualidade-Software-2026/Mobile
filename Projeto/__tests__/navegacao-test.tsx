@@ -63,7 +63,8 @@ test('barra inferior segue o mockup e o "+" abre a nova publicacao', async () =>
   const app = await abrirApp();
   await fazerLogin();
 
-  for (const aba of ['Inicio', 'Mensagens', 'Noticias', 'Perfil']) {
+  // Mensagens pode vir com as nao lidas no rotulo ("Mensagens, 2 nao lidas").
+  for (const aba of [/^Inicio$/, /^Mensagens/, /^Noticias$/, /^Perfil$/]) {
     expect(screen.getByLabelText(aba)).toBeOnTheScreen();
   }
   expect(screen.queryByLabelText('Explorar')).toBeNull();
@@ -73,4 +74,22 @@ test('barra inferior segue o mockup e o "+" abre a nova publicacao', async () =>
 
   await fireEvent.press(screen.getByRole('button', { name: 'Nova postagem' }));
   await waitFor(() => expect(app.getPathname()).toBe('/nova-postagem'));
+});
+
+test('cabecalho: marca TPost (volta ao inicio), tema, sino e avatar (abre o proprio perfil)', async () => {
+  const app = await abrirApp();
+  await fazerLogin();
+
+  expect(screen.getByRole('link', { name: 'TPost' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: 'Ativar modo escuro' })).toBeOnTheScreen();
+  expect(screen.getByRole('button', { name: /^Notificacoes/ })).toBeOnTheScreen();
+
+  await fireEvent.press(screen.getByRole('button', { name: 'Meu perfil' }));
+  await waitFor(() => expect(app.getPathname()).toBe('/perfil'));
+  await waitFor(() =>
+    expect(screen.getByRole('button', { name: 'Editar perfil' })).toBeOnTheScreen(),
+  );
+
+  await fireEvent.press(screen.getByRole('link', { name: 'TPost' }));
+  await waitFor(() => expect(app.getPathname()).toBe('/'));
 });
