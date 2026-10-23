@@ -1,5 +1,6 @@
 // Unico ponto de entrada das telas para falar com o back.
-// Telas nao montam URL nem conhecem o envelope { dados, meta } / { erro }.
+// Telas nao montam URL nem conhecem o formato cru das respostas.
+import * as amizades from './amizades';
 import * as auth from './auth';
 import * as comentarios from './comentarios';
 import * as conversas from './conversas';
@@ -8,10 +9,19 @@ import * as notificacoes from './notificacoes';
 import * as posts from './posts';
 import * as usuarios from './usuarios';
 
-export const api = { auth, comentarios, conversas, noticias, notificacoes, posts, usuarios };
+export const api = {
+  amizades,
+  auth,
+  comentarios,
+  conversas,
+  noticias,
+  notificacoes,
+  posts,
+  usuarios,
+};
 
-export { aoNaoAutorizado } from './cliente';
-export { ApiErro, CODIGOS_CLIENTE, mensagemDeErro } from './erros';
+export { aoNaoAutorizado, usandoBackReal } from './cliente';
+export { ApiErro, CODIGOS_CLIENTE, CODIGOS_HTTP, mensagemDeErro } from './erros';
 export { aoPostagemCriada, CODIGOS_POSTAGEM, LIMITE_CONTEUDO } from './posts';
 export { aoPerfilAtualizado, CODIGOS_USUARIO, LIMITES_PERFIL } from './usuarios';
 export { LIMITE_MENSAGEM } from './conversas';

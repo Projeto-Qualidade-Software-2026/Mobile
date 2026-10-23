@@ -132,7 +132,7 @@ export function Comentarios({ postId, onComentado, porPagina = POR_PAGINA, campo
       )}
 
       <View style={styles.escrever}>
-        {usuario ? <Avatar nome={usuario.nome} url={usuario.avatarUrl} tamanho={32} /> : null}
+        {usuario ? <Avatar nome={usuario.nome} url={usuario.avatar_url ?? null} tamanho={32} /> : null}
         <TextInput
           ref={campoRef}
           style={styles.campo}

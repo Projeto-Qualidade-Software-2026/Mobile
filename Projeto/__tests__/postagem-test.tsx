@@ -47,7 +47,7 @@ async function capturarErro(promessa: Promise<unknown>): Promise<ApiErro> {
 
 describe('api.posts.criarPostagem', () => {
   beforeEach(async () => {
-    await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
   });
 
   test('201 devolve a postagem e avisa quem ouve', async () => {
@@ -98,8 +98,8 @@ describe('api.posts.criarPostagem', () => {
 describe('tela de nova postagem', () => {
   async function abrirComposicao() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getAllByText(/Ana Souza/).length).toBeGreaterThan(0));
@@ -192,8 +192,8 @@ describe('tela de nova postagem', () => {
 describe('foto e video na nova postagem', () => {
   async function abrirComposicao() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getAllByText(/Ana Souza/).length).toBeGreaterThan(0));

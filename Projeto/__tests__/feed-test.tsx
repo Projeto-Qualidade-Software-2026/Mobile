@@ -34,8 +34,8 @@ const semRede = () => Promise.reject(new TypeError('Network request failed'));
 
 async function entrarNoFeed() {
   await renderRouter('./src/app');
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-  await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+  await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
   await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
   await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
 }

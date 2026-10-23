@@ -2,7 +2,7 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { ComponentProps } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
-import type { Amizade } from '@/api';
+import type { RelacaoAmizade } from '@/api';
 import { useEstilos, useTema } from '@/aparencia/TemaProvider';
 import type { Cores } from '@/tema';
 
@@ -13,7 +13,7 @@ interface Aparencia {
   destaque: boolean;
 }
 
-const POR_AMIZADE: Record<Amizade, Aparencia> = {
+const POR_AMIZADE: Record<RelacaoAmizade, Aparencia> = {
   nenhuma: { rotulo: 'Adicionar amigo', icone: 'person-add-outline', destaque: true },
   pendente_enviada: { rotulo: 'Solicitacao enviada', icone: 'time-outline', destaque: false },
   pendente_recebida: { rotulo: 'Aceitar solicitacao', icone: 'checkmark', destaque: true },
@@ -24,7 +24,7 @@ const POR_AMIZADE: Record<Amizade, Aparencia> = {
 // O campo amizade decide qual botao aparece, sem outra chamada ao servidor.
 // PENDENTE: as acoes (enviar, aceitar, desfazer) dependem das rotas de amizade,
 // que nao fazem parte desta tarefa; por ora o botao so mostra o estado.
-export function BotaoAmizade({ amizade }: { amizade: Amizade }) {
+export function BotaoAmizade({ amizade }: { amizade: RelacaoAmizade }) {
   const { cores } = useTema();
   const styles = useEstilos(criarEstilos);
   const { rotulo, icone, destaque } = POR_AMIZADE[amizade];

@@ -31,7 +31,7 @@ afterEach(() => {
 
 async function abrirLogin() {
   await renderRouter('./src/app');
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
 }
 
 // O titulo "Entrar" do login (o primeiro; o segundo e o botao) usa a cor de texto do tema.
@@ -53,7 +53,7 @@ test('a escolha salva vale mais que o sistema', async () => {
 test('o botao do topo alterna o tema e guarda a escolha', async () => {
   mockEsquemaSistema = 'light';
   await abrirLogin();
-  await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+  await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
   await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
   await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
   await waitFor(() => expect(screen.getAllByText('Ana Souza').length).toBeGreaterThan(0));
@@ -74,7 +74,7 @@ test('no tema escuro, os campos do login usam as cores do tema (placeholder nao 
   mockEsquemaSistema = 'dark';
   await abrirLogin();
 
-  for (const placeholder of ['E-mail', 'Senha']) {
+  for (const placeholder of ['E-mail ou usuario', 'Senha']) {
     const campo = screen.getByPlaceholderText(placeholder);
     expect(campo.props.placeholderTextColor).toBe(coresEscuras.textoSecundario);
     expect(campo).toHaveStyle({

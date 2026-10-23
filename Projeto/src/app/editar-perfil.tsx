@@ -24,17 +24,20 @@ import type { Cores } from '@/tema';
 
 interface Campos {
   nome: string;
+  identificador: string;
   curso: string;
   ano: string;
   bio: string;
 }
 
-// Folha "Editar perfil", como no prototipo: foto, nome, curso, ano/periodo e bio.
+// Folha "Editar perfil", como no prototipo: foto, nome, @, curso, ano/periodo e bio.
+// Nome e @ vao para o back real (PUT /perfil); o resto, que o back ainda nao tem,
+// vai para a rota simulada (PUT /usuarios/me).
 export default function EditarPerfil() {
   const { cores } = useTema();
   const styles = useEstilos(criarEstilos);
   const insets = useSafeAreaInsets();
-  const { usuario } = useSessao();
+  const { usuario, atualizarPerfil } = useSessao();
 
   const [campos, setCampos] = useState<Campos | null>(null);
   const [fotoAtual, setFotoAtual] = useState<string | null>(null);
@@ -52,10 +55,11 @@ export default function EditarPerfil() {
   // Curso, ano e bio vem do perfil (o usuario do login nao tem esses campos).
   const carregar = useCallback(() => {
     if (!usuario) return;
-    api.usuarios.buscarPerfil(usuario.usuario).then(
+    api.usuarios.buscarPerfil(usuario.identificador_publico).then(
       (perfil) => {
         setCampos({
           nome: perfil.nome,
+          identificador: perfil.usuario,
           curso: perfil.curso ?? '',
           ano: perfil.ano ?? '',
           bio: perfil.bio,
@@ -95,7 +99,11 @@ export default function EditarPerfil() {
     if (arquivo) setFotoNova({ tipo: 'imagem', uri: arquivo.uri });
   }
 
-  const podeSalvar = !!campos && campos.nome.trim().length > 0 && !salvando;
+  const podeSalvar =
+    !!campos &&
+    campos.nome.trim().length > 0 &&
+    campos.identificador.trim().length > 0 &&
+    !salvando;
 
   // Em falha, tudo o que foi digitado continua nos campos.
   async function salvar() {
@@ -103,9 +111,14 @@ export default function EditarPerfil() {
     setSalvando(true);
     setErroAoSalvar(null);
     try {
-      await api.usuarios.atualizarPerfil(
+      // Primeiro o back real: se o @ ja estiver em uso, nada mais e salvo.
+      const nome = campos.nome.trim();
+      const identificador = campos.identificador.trim();
+      if (nome !== usuario?.nome || identificador !== usuario?.identificador_publico) {
+        await atualizarPerfil({ nome, identificador_publico: identificador });
+      }
+      await api.usuarios.atualizarExtrasPerfil(
         {
-          nome: campos.nome.trim(),
           curso: campos.curso.trim() || null,
           ano: campos.ano.trim() || null,
           bio: campos.bio.trim(),
@@ -210,6 +223,14 @@ export default function EditarPerfil() {
               editavel={!salvando}
             />
             <Campo
+              rotulo="Usuario"
+              valor={campos.identificador}
+              limite={LIMITES_PERFIL.identificador}
+              onChange={(v) => alterar('identificador', v)}
+              editavel={!salvando}
+              semMaiusculas
+            />
+            <Campo
               rotulo="Curso"
               valor={campos.curso}
               limite={LIMITES_PERFIL.curso}
@@ -251,6 +272,7 @@ function Campo({
   onChange,
   editavel,
   multilinha,
+  semMaiusculas,
 }: {
   rotulo: string;
   valor: string;
@@ -258,6 +280,7 @@ function Campo({
   onChange: (valor: string) => void;
   editavel: boolean;
   multilinha?: boolean;
+  semMaiusculas?: boolean;
 }) {
   const { cores } = useTema();
   const styles = useEstilos(criarEstilos);
@@ -280,6 +303,8 @@ function Campo({
         multiline={multilinha}
         textAlignVertical={multilinha ? 'top' : 'center'}
         editable={editavel}
+        autoCapitalize={semMaiusculas ? 'none' : 'sentences'}
+        selectionColor={cores.destaque}
         accessibilityLabel={rotulo}
         placeholderTextColor={cores.textoSecundario}
       />

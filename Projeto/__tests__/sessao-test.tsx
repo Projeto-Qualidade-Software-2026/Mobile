@@ -7,7 +7,7 @@ import { limparToken, salvarToken } from '@/api/token';
 
 jest.setTimeout(30_000);
 
-const TOKEN_VALIDO = 'mock.u1.9999999999999';
+const TOKEN_VALIDO = 'mock.1.9999999999999';
 
 beforeEach(async () => {
   configurarMock({ atrasoMs: 0, taxaFalha: 0 });
@@ -68,7 +68,7 @@ describe('abertura do app com sessao salva', () => {
     const app = renderRouter('./src/app');
     await app;
     await waitFor(() => expect(screen.getByText('Nao foi possivel conectar')).toBeOnTheScreen());
-    expect(screen.queryByPlaceholderText('E-mail')).toBeNull();
+    expect(screen.queryByPlaceholderText('E-mail ou usuario')).toBeNull();
 
     definirTransporte(transporteMock);
     await fireEvent.press(screen.getByRole('button', { name: 'Tentar novamente' }));
@@ -84,13 +84,13 @@ describe('abertura do app com sessao salva', () => {
     await waitFor(() => expect(screen.getByText('Nao foi possivel conectar')).toBeOnTheScreen());
 
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar com outra conta' }));
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
   });
 
   test('token recusado (401) continua levando para o login', async () => {
-    await salvarToken('mock.u1.1');
+    await salvarToken('mock.1.1');
 
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
   });
 });

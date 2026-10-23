@@ -1,4 +1,5 @@
 import type {
+  Amizade,
   AutorPost,
   Comentario,
   MotivoReprovacao,
@@ -8,8 +9,8 @@ import type {
   Usuario,
 } from '../tipos';
 
-// Dados falsos compartilhados com o web (T-027). Toda conta usa a senha abaixo.
-export const SENHA_MOCK = '123456';
+// Dados falsos compartilhados com o web. Toda conta usa a senha abaixo.
+export const SENHA_MOCK = '12345678';
 
 // Login com este e-mail gera um token que expira em 1 minuto: serve para ver o 401 global.
 export const EMAIL_TOKEN_CURTO = 'expira@teste.com';
@@ -25,97 +26,106 @@ export const PALAVRAS_REPROVADAS: Record<string, MotivoReprovacao> = {
 };
 export const GATILHO_MODERACAO_INDISPONIVEL = '#indisponivel';
 
-// Curso e ano so existem no perfil (nao no Usuario do login). PENDENTE no contrato.
-export type UsuarioMock = Usuario & { curso: string | null; ano: string | null };
+// Mesmo formato do back (GET /perfil), mais o que so o mock conhece: foto e os campos
+// do perfil do prototipo (curso, ano, bio, seguidores). PENDENTE no contrato do back.
+export interface UsuarioMock extends Usuario {
+  avatarUrl: string | null;
+  curso: string | null;
+  ano: string | null;
+  bio: string;
+  seguidores: number;
+  seguindo: number;
+}
 
 export const usuarios: UsuarioMock[] = [
   {
-    id: 'u1',
+    id: 1,
     nome: 'Ana Souza',
-    usuario: 'anasouza',
+    identificador_publico: 'anasouza',
     email: 'ana@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=47',
+    curso: 'Direito',
+    ano: '4o Ano',
     bio: 'Designer e fotografa nas horas vagas.',
     seguidores: 3201,
     seguindo: 180,
-    publicacoes: 42,
-    curso: 'Direito',
-    ano: '4o Ano',
   },
   {
-    id: 'u2',
+    id: 2,
     nome: 'Bruno Lima',
-    usuario: 'brunolima',
+    identificador_publico: 'brunolima',
     email: 'bruno@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=12',
+    curso: 'Engenharia Civil',
+    ano: '3o Ano',
     bio: 'Dev front-end.',
     seguidores: 1250000,
     seguindo: 312,
-    publicacoes: 518,
-    curso: 'Engenharia Civil',
-    ano: '3o Ano',
   },
   {
-    id: 'u3',
+    id: 3,
     nome: 'Carla Mendes',
-    usuario: 'carlamendes',
+    identificador_publico: 'carlamendes',
     email: EMAIL_TOKEN_CURTO,
     avatarUrl: null,
+    curso: 'Medicina',
+    ano: '2o Ano',
     bio: '',
     seguidores: 87,
     seguindo: 95,
-    publicacoes: 3,
-    curso: 'Medicina',
-    ano: '2o Ano',
   },
   {
-    id: 'u4',
+    id: 4,
     nome: 'Diego Rocha',
-    usuario: 'diegorocha',
+    identificador_publico: 'diegorocha',
     email: 'diego@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=33',
+    curso: 'Administracao',
+    ano: '5o Ano',
     bio: '',
     seguidores: 410,
     seguindo: 220,
-    publicacoes: 12,
-    curso: 'Administracao',
-    ano: '5o Ano',
   },
   {
-    id: 'u5',
+    id: 5,
     nome: 'Elisa Prado',
-    usuario: 'elisaprado',
+    identificador_publico: 'elisaprado',
     email: 'elisa@teste.com',
     avatarUrl: 'https://i.pravatar.cc/150?img=5',
+    curso: 'Docente',
+    ano: 'Professora',
     bio: '',
     seguidores: 52,
     seguindo: 61,
-    publicacoes: 4,
-    curso: 'Docente',
-    ano: 'Professora',
   },
 ];
 
-// Amizades do mock. Vistas pela Ana (u1): Bruno aceita, Carla pendente_enviada,
-// Diego pendente_recebida, Elisa nenhuma; o proprio perfil e eu_mesmo.
-export interface AmizadeMock {
-  id: number;
-  de: string;
-  para: string;
-  aceita: boolean;
-}
+// Amizades no formato do back. Vistas pela Ana (1): Bruno aceita, Carla mandou
+// solicitacao para ela (pendente recebida), ela mandou para o Diego (pendente
+// enviada), Elisa nenhuma.
+const criadaEm = new Date(Date.now() - 3 * 24 * 60 * 60_000).toISOString();
+const amizade = (
+  id: number,
+  solicitante_id: number,
+  destinatario_id: number,
+  status: Amizade['status'],
+): Amizade => ({ id, solicitante_id, destinatario_id, status, created_at: criadaEm, updated_at: criadaEm });
 
-export const amizades: AmizadeMock[] = [
-  { id: 77, de: 'u1', para: 'u2', aceita: true },
-  { id: 78, de: 'u1', para: 'u3', aceita: false },
-  { id: 79, de: 'u4', para: 'u1', aceita: false },
-  { id: 80, de: 'u2', para: 'u3', aceita: true },
+export const amizades: Amizade[] = [
+  amizade(1, 1, 2, 'aceita'),
+  amizade(2, 3, 1, 'pendente'),
+  amizade(3, 1, 4, 'pendente'),
 ];
 
-// No contrato do feed o id do autor e numerico ("u1" -> 1).
+// Autor como aparece em posts, comentarios, conversas e notificacoes.
 export function autor(usuario: UsuarioMock): AutorPost {
-  const { id, nome, usuario: handle, avatarUrl, curso } = usuario;
-  return { id: Number(id.slice(1)), nome, usuario: handle, avatar_url: avatarUrl, curso };
+  return {
+    id: usuario.id,
+    nome: usuario.nome,
+    usuario: usuario.identificador_publico,
+    avatar_url: usuario.avatarUrl,
+    curso: usuario.curso,
+  };
 }
 
 const MINUTO = 60_000;
@@ -186,7 +196,7 @@ export function comentariosDe(post: Post): Comentario[] {
 // ultima mensagem que ele leu: as do outro depois dela contam como nao lidas.
 export interface MensagemMock {
   id: number;
-  autor: string;
+  autor: number;
   conteudo: string;
   midia: { tipo: 'imagem' | 'video'; url: string } | null;
   criado_em: string;
@@ -194,9 +204,9 @@ export interface MensagemMock {
 
 export interface ConversaMock {
   id: number;
-  participantes: [string, string];
+  participantes: [number, number];
   mensagens: MensagemMock[];
-  lidaAte: Record<string, number>;
+  lidaAte: Record<number, number>;
 }
 
 let proximoIdMensagem = 1;
@@ -205,7 +215,7 @@ export function novoIdMensagem(): number {
   return proximoIdMensagem++;
 }
 
-function mensagens(linhas: [autor: string, conteudo: string, haMinutos: number][]): MensagemMock[] {
+function mensagens(linhas: [autor: number, conteudo: string, haMinutos: number][]): MensagemMock[] {
   return linhas.map(([autorId, conteudo, minutos]) => ({
     id: novoIdMensagem(),
     autor: autorId,
@@ -225,31 +235,31 @@ const frasesAntigas = [
 ];
 
 // Historico antigo da conversa com o Bruno: o bastante para paginar (mais de 30).
-const historicoBruno: [string, string, number][] = Array.from({ length: 36 }, (_, i) => [
-  i % 2 === 0 ? 'u1' : 'u2',
+const historicoBruno: [number, string, number][] = Array.from({ length: 36 }, (_, i) => [
+  i % 2 === 0 ? 1 : 2,
   frasesAntigas[i % frasesAntigas.length],
   60 * 24 * 7 - i * 30,
 ]);
 
 const conversaBruno = mensagens([
   ...historicoBruno,
-  ['u1', 'Oi Bruno! Voce vai a aula de hoje?', 50],
-  ['u2', 'Oi Ana! Vou sim. Podemos estudar juntos depois?', 45],
-  ['u1', 'Claro! Vamos as 14h na biblioteca?', 43],
-  ['u2', 'Tudo certo! Nos vemos na biblioteca.', 10],
-  ['u2', 'Leva o livro de calculo!', 9],
+  [1, 'Oi Bruno! Voce vai a aula de hoje?', 50],
+  [2, 'Oi Ana! Vou sim. Podemos estudar juntos depois?', 45],
+  [1, 'Claro! Vamos as 14h na biblioteca?', 43],
+  [2, 'Tudo certo! Nos vemos na biblioteca.', 10],
+  [2, 'Leva o livro de calculo!', 9],
 ]);
 
 const conversaCarla = mensagens([
-  ['u1', 'Carla! Vi que voce foi ao plantao. Como foi?', 130],
-  ['u3', 'Foi incrivel! Aprendi muito sobre triagem.', 125],
-  ['u3', 'Amei o TCC! Quando voce defende?', 120],
+  [1, 'Carla! Vi que voce foi ao plantao. Como foi?', 130],
+  [3, 'Foi incrivel! Aprendi muito sobre triagem.', 125],
+  [3, 'Amei o TCC! Quando voce defende?', 120],
 ]);
 
 const conversaDiego = mensagens([
-  ['u1', 'Diego, tenho uma duvida sobre o trabalho.', 60 * 25],
-  ['u4', 'Claro! Pode mandar.', 60 * 24 + 30],
-  ['u1', 'Ate semana que vem!', 60 * 24],
+  [1, 'Diego, tenho uma duvida sobre o trabalho.', 60 * 25],
+  [4, 'Claro! Pode mandar.', 60 * 24 + 30],
+  [1, 'Ate semana que vem!', 60 * 24],
 ]);
 
 const ultimoId = (lista: MensagemMock[], antes = 0) => lista[lista.length - 1 - antes].id;
@@ -257,22 +267,22 @@ const ultimoId = (lista: MensagemMock[], antes = 0) => lista[lista.length - 1 - 
 export const conversas: ConversaMock[] = [
   {
     id: 1,
-    participantes: ['u1', 'u2'],
+    participantes: [1, 2],
     mensagens: conversaBruno,
     // Ana nao leu as duas ultimas do Bruno.
-    lidaAte: { u1: ultimoId(conversaBruno, 2), u2: ultimoId(conversaBruno) },
+    lidaAte: { 1: ultimoId(conversaBruno, 2), 2: ultimoId(conversaBruno) },
   },
   {
     id: 2,
-    participantes: ['u1', 'u3'],
+    participantes: [1, 3],
     mensagens: conversaCarla,
-    lidaAte: { u1: ultimoId(conversaCarla), u3: ultimoId(conversaCarla) },
+    lidaAte: { 1: ultimoId(conversaCarla), 3: ultimoId(conversaCarla) },
   },
   {
     id: 3,
-    participantes: ['u1', 'u4'],
+    participantes: [1, 4],
     mensagens: conversaDiego,
-    lidaAte: { u1: ultimoId(conversaDiego), u4: ultimoId(conversaDiego, 1) },
+    lidaAte: { 1: ultimoId(conversaDiego), 4: ultimoId(conversaDiego, 1) },
   },
 ];
 
@@ -349,8 +359,8 @@ export const noticias: Noticia[] = [
 // (sem "republicou", descartado); as duas primeiras ainda nao foram lidas.
 export interface NotificacaoMock {
   id: number;
-  para: string;
-  de: string;
+  para: number;
+  de: number;
   tipo: TipoNotificacao;
   texto: string;
   criado_em: string;
@@ -365,8 +375,8 @@ const postDaCarla = posts.find((p) => p.autor.usuario === 'carlamendes')!.id;
 export const notificacoes: NotificacaoMock[] = [
   {
     id: 1,
-    para: 'u1',
-    de: 'u2',
+    para: 1,
+    de: 2,
     tipo: 'curtida',
     texto: 'curtiu sua publicacao.',
     criado_em: haMinutos(5),
@@ -375,8 +385,8 @@ export const notificacoes: NotificacaoMock[] = [
   },
   {
     id: 2,
-    para: 'u1',
-    de: 'u4',
+    para: 1,
+    de: 4,
     tipo: 'comentario',
     texto: 'comentou: "Parabens, Ana! Excelente trabalho."',
     criado_em: haMinutos(60 * 23),
@@ -385,8 +395,8 @@ export const notificacoes: NotificacaoMock[] = [
   },
   {
     id: 3,
-    para: 'u1',
-    de: 'u5',
+    para: 1,
+    de: 5,
     tipo: 'seguir',
     texto: 'comecou a seguir voce.',
     criado_em: haMinutos(60 * 24 * 2),
@@ -395,8 +405,8 @@ export const notificacoes: NotificacaoMock[] = [
   },
   {
     id: 4,
-    para: 'u1',
-    de: 'u3',
+    para: 1,
+    de: 3,
     tipo: 'mencao',
     texto: 'mencionou voce em uma publicacao.',
     criado_em: haMinutos(60 * 24 * 3),

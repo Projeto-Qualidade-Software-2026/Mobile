@@ -34,7 +34,7 @@ async function capturarErro(promessa: Promise<unknown>): Promise<ApiErro> {
   throw new Error('era esperado um ApiErro');
 }
 
-const entrarComo = (email: string) => api.auth.entrar({ email, senha: SENHA_MOCK });
+const entrarComo = (email: string) => api.auth.entrar({ login: email, senha: SENHA_MOCK });
 
 describe('api de conversas (leitura)', () => {
   test('lista as conversas da mais recente para a mais antiga, com nao lidas', async () => {
@@ -87,8 +87,8 @@ describe('api de conversas (leitura)', () => {
 describe('telas de mensagens', () => {
   async function entrarNoApp() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getByTestId('feed')).toBeOnTheScreen());

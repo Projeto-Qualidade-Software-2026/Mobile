@@ -1,17 +1,104 @@
-// Contrato com o back (/api/v1). Deve ficar identico aos tipos do web (T-027).
+// Contrato com o back (Laravel, prefixo /api). Deve ficar identico aos tipos do web.
 // Datas sempre em ISO 8601 UTC; contagens sempre inteiras.
+//
+// Duas familias de rota convivem aqui:
+// - Rotas que o back ja oferece (auth, perfil, amizades): JSON "plano", como o
+//   Laravel devolve ({ mensagem, usuario, token }, { amizades: [...] }...).
+// - Rotas de postagens: AINDA NAO EXISTEM no back. Sao servidas pelo mock e usam o
+//   envelope { dados, meta } / { erro } proposto, ate o back ganhar essas rotas.
 
-export interface RespostaSucesso<T, M = undefined> {
-  dados: T;
-  meta: M;
+// ---------- Erros ----------
+
+// Erros do proprio back: { mensagem } nos controllers, { message, errors } na
+// validacao do Laravel (422) e { message: 'Unauthenticated.' } no Sanctum (401).
+export interface CorpoErroBack {
+  mensagem?: string;
+  message?: string;
+  errors?: Record<string, string[]>;
 }
 
+// Erro no envelope das rotas simuladas (postagens).
 export interface CorpoErro {
   erro: {
     codigo: string;
     mensagem: string;
     motivo?: string;
   };
+}
+
+// ---------- Usuario, auth e perfil (rotas reais) ----------
+
+export interface Usuario {
+  id: number;
+  nome: string;
+  identificador_publico: string;
+  email: string;
+  // PENDENTE: o back ainda nao tem foto de perfil. O mock envia; sem ela, o app
+  // mostra as iniciais do nome.
+  avatar_url?: string | null;
+}
+
+// POST /login: "login" aceita o e-mail ou o identificador publico.
+export interface CredenciaisLogin {
+  login: string;
+  senha: string;
+}
+
+// POST /register
+export interface DadosCadastro {
+  nome: string;
+  identificador_publico: string;
+  email: string;
+  senha: string;
+  confirmacao_senha: string;
+}
+
+// PUT /perfil: so os campos enviados mudam.
+export interface DadosPerfil {
+  nome?: string;
+  identificador_publico?: string;
+}
+
+// Resposta de POST /login e POST /register.
+export interface RespostaAutenticacao {
+  mensagem: string;
+  usuario: Usuario;
+  token: string;
+}
+
+// Resposta de GET /perfil e PUT /perfil.
+export interface RespostaPerfil {
+  mensagem?: string;
+  usuario: Usuario;
+}
+
+// ---------- Amizades (rotas reais) ----------
+
+export type StatusAmizade = 'pendente' | 'aceita';
+
+// Usuario como aparece nas amizades (o back usa "name", nome da coluna).
+export interface UsuarioAmizade {
+  id: number;
+  name: string;
+  identificador_publico: string | null;
+}
+
+export interface Amizade {
+  id: number;
+  solicitante_id: number;
+  destinatario_id: number;
+  status: StatusAmizade;
+  created_at: string;
+  updated_at: string;
+  solicitante?: UsuarioAmizade;
+  destinatario?: UsuarioAmizade;
+}
+
+// ---------- Postagens (rotas simuladas, ainda nao existem no back) ----------
+
+export interface RespostaSucesso<T, M = undefined> {
+  dados: T;
+  meta: M;
 }
 
 // Categorias que a moderacao devolve em conteudo_reprovado.
@@ -27,21 +114,6 @@ export interface NovaPostagem {
 // proximo_cursor nulo = fim da lista. O cursor e opaco: o cliente so devolve o que recebeu.
 export interface MetaPaginacao {
   proximo_cursor: string | null;
-}
-
-export interface UsuarioResumo {
-  id: string;
-  nome: string;
-  usuario: string;
-  avatarUrl: string | null;
-}
-
-export interface Usuario extends UsuarioResumo {
-  email: string;
-  bio: string;
-  seguidores: number;
-  seguindo: number;
-  publicacoes: number;
 }
 
 export interface AutorPost {
@@ -66,8 +138,16 @@ export interface Post {
   midia?: Midia | null;
 }
 
+// ---------- Perfil completo (rota simulada, prototipo do Figma) ----------
+
 // Relacao de quem esta vendo com o perfil; decide o botao da tela sem outra chamada.
-export type Amizade = 'nenhuma' | 'pendente_enviada' | 'pendente_recebida' | 'aceita' | 'eu_mesmo';
+// (Nao confundir com Amizade, o registro de amizade do back.)
+export type RelacaoAmizade =
+  | 'nenhuma'
+  | 'pendente_enviada'
+  | 'pendente_recebida'
+  | 'aceita'
+  | 'eu_mesmo';
 
 // Resposta de GET /usuarios/{usuario}.
 export interface PerfilUsuario {
@@ -76,7 +156,7 @@ export interface PerfilUsuario {
   usuario: string;
   avatar_url: string | null;
   total_postagens: number;
-  amizade: Amizade;
+  amizade: RelacaoAmizade;
   // Nulo quando amizade e nenhuma ou eu_mesmo.
   amizade_id: number | null;
   // PENDENTE: campos abaixo vem do prototipo do Figma, fora do contrato de
@@ -89,9 +169,9 @@ export interface PerfilUsuario {
   seguindo: number;
 }
 
-// Corpo de PUT /usuarios/me (Editar perfil). PENDENTE: rota definida pelo mobile.
+// Corpo de PUT /usuarios/me (Editar perfil): os campos do prototipo que o back nao
+// tem. Nome e identificador vao pelo PUT /perfil real. PENDENTE: rota do mobile.
 export interface EdicaoPerfil {
-  nome: string;
   curso: string | null;
   ano: string | null;
   bio: string;
@@ -115,6 +195,8 @@ export interface Comentario {
 export interface NovoComentario {
   conteudo: string;
 }
+
+// ---------- Mensagens, noticias e notificacoes (rotas simuladas) ----------
 
 // Mensagens: sem contrato do PMO; formato definido pelo mobile seguindo o Figma
 // e as convencoes da API. PENDENTE: alinhar com o back.
@@ -175,14 +257,4 @@ export interface Notificacao {
   lida: boolean;
   // Post relacionado (curtida, comentario, mencao); nulo em "seguir".
   post_id: number | null;
-}
-
-export interface CredenciaisLogin {
-  email: string;
-  senha: string;
-}
-
-export interface RespostaLogin {
-  token: string;
-  usuario: Usuario;
 }

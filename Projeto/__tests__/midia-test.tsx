@@ -35,8 +35,8 @@ afterEach(() => {
 
 async function abrirConversaComCarla() {
   await renderRouter('./src/app');
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-  await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+  await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
   await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
   await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
   await waitFor(() => expect(screen.getByTestId('feed')).toBeOnTheScreen());
@@ -95,7 +95,7 @@ test('foto: aparece no balao e abre em tela cheia', async () => {
 });
 
 test('a lista de conversas resume a ultima midia como Foto ou Video', async () => {
-  await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+  await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
   await api.conversas.enviar(3, '', { tipo: 'video', uri: 'file:///outro.mp4' });
 
   const conversa = (await api.conversas.listar()).find((c) => c.id === 3);

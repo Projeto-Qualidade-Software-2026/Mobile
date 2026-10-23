@@ -6,6 +6,8 @@ import {
   api,
   mensagemDeErro,
   type CredenciaisLogin,
+  type DadosCadastro,
+  type DadosPerfil,
   type Usuario,
 } from '@/api';
 
@@ -16,6 +18,8 @@ interface Sessao {
   falhaAoRestaurar: string | null;
   tentarRestaurar: () => void;
   entrar: (credenciais: CredenciaisLogin) => Promise<void>;
+  cadastrar: (dados: DadosCadastro) => Promise<void>;
+  atualizarPerfil: (dados: DadosPerfil) => Promise<void>;
   sair: () => Promise<void>;
 }
 
@@ -64,13 +68,14 @@ export function SessaoProvider({ children }: PropsWithChildren) {
   // Os guards de rota levam o usuario para o login.
   useEffect(() => aoNaoAutorizado(() => setUsuario(null)), []);
 
-  // "Editar perfil" salvo: nome, foto e bio novos valem no app todo (cabecalho, etc.).
+  // "Editar perfil" salvo: a foto nova vale no app todo (cabecalho, comentarios...).
+  // Nome e @ ja chegam pelo atualizarPerfil (PUT /perfil do back).
   useEffect(
     () =>
       aoPerfilAtualizado((perfil) =>
         setUsuario((atual) =>
-          atual && atual.usuario === perfil.usuario
-            ? { ...atual, nome: perfil.nome, avatarUrl: perfil.avatar_url, bio: perfil.bio }
+          atual && atual.identificador_publico === perfil.usuario
+            ? { ...atual, nome: perfil.nome, avatar_url: perfil.avatar_url }
             : atual,
         ),
       ),
@@ -81,6 +86,14 @@ export function SessaoProvider({ children }: PropsWithChildren) {
     setUsuario(await api.auth.entrar(credenciais));
   }, []);
 
+  const cadastrar = useCallback(async (dados: DadosCadastro) => {
+    setUsuario(await api.auth.cadastrar(dados));
+  }, []);
+
+  const atualizarPerfil = useCallback(async (dados: DadosPerfil) => {
+    setUsuario(await api.usuarios.atualizarPerfil(dados));
+  }, []);
+
   const sair = useCallback(async () => {
     await api.auth.sair();
     setFalhaAoRestaurar(null);
@@ -88,8 +101,17 @@ export function SessaoProvider({ children }: PropsWithChildren) {
   }, []);
 
   const valor = useMemo(
-    () => ({ usuario, carregando, falhaAoRestaurar, tentarRestaurar, entrar, sair }),
-    [usuario, carregando, falhaAoRestaurar, tentarRestaurar, entrar, sair],
+    () => ({
+      usuario,
+      carregando,
+      falhaAoRestaurar,
+      tentarRestaurar,
+      entrar,
+      cadastrar,
+      atualizarPerfil,
+      sair,
+    }),
+    [usuario, carregando, falhaAoRestaurar, tentarRestaurar, entrar, cadastrar, atualizarPerfil, sair],
   );
 
   return <SessaoContexto value={valor}>{children}</SessaoContexto>;

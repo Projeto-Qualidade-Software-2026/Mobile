@@ -44,16 +44,16 @@ async function capturarErro(promessa: Promise<unknown>): Promise<ApiErro> {
 }
 
 describe('api de edicao de perfil', () => {
-  test('salva nome, curso, ano e bio; foto nova sobe antes por /midias', async () => {
-    await api.auth.entrar({ email: 'diego@teste.com', senha: SENHA_MOCK });
+  test('extras (curso, ano, bio, foto) vao para /usuarios/me; a foto sobe antes por /midias', async () => {
+    await api.auth.entrar({ login: 'diego@teste.com', senha: SENHA_MOCK });
 
-    const perfil = await api.usuarios.atualizarPerfil(
-      { nome: 'Diego R. Rocha', curso: 'Direito', ano: '1o Ano', bio: 'Calouro!' },
+    const perfil = await api.usuarios.atualizarExtrasPerfil(
+      { curso: 'Direito', ano: '1o Ano', bio: 'Calouro!' },
       { tipo: 'imagem', uri: 'file:///diego.jpg' },
     );
 
     expect(perfil).toMatchObject({
-      nome: 'Diego R. Rocha',
+      nome: 'Diego Rocha',
       curso: 'Direito',
       ano: '1o Ano',
       bio: 'Calouro!',
@@ -64,24 +64,36 @@ describe('api de edicao de perfil', () => {
     const salvar = chamadas.findIndex((c) => c.metodo === 'PUT' && c.caminho === '/usuarios/me');
     expect(upload).toBeGreaterThan(-1);
     expect(upload).toBeLessThan(salvar);
-    expect(await api.usuarios.buscarPerfil('diegorocha')).toMatchObject({ nome: 'Diego R. Rocha' });
+    expect(await api.usuarios.buscarPerfil('diegorocha')).toMatchObject({ curso: 'Direito' });
   });
 
-  test('nome vazio vira dados_invalidos e nada muda', async () => {
-    await api.auth.entrar({ email: 'bruno@teste.com', senha: SENHA_MOCK });
+  test('bio acima do limite vira dados_invalidos e nada muda', async () => {
+    await api.auth.entrar({ login: 'bruno@teste.com', senha: SENHA_MOCK });
     const erro = await capturarErro(
-      api.usuarios.atualizarPerfil({ nome: '  ', curso: null, ano: null, bio: '' }),
+      api.usuarios.atualizarExtrasPerfil({ curso: null, ano: null, bio: 'x'.repeat(161) }),
     );
     expect(erro).toMatchObject({ codigo: 'dados_invalidos', status: 422 });
-    expect(await api.usuarios.buscarPerfil('brunolima')).toMatchObject({ nome: 'Bruno Lima' });
+    expect(await api.usuarios.buscarPerfil('brunolima')).toMatchObject({ bio: 'Dev front-end.' });
+  });
+
+  test('nome e @ vao pelo PUT /perfil do back; @ em uso e recusado', async () => {
+    await api.auth.entrar({ login: 'elisa@teste.com', senha: SENHA_MOCK });
+    const erro = await capturarErro(
+      api.usuarios.atualizarPerfil({ identificador_publico: 'anasouza' }),
+    );
+    expect(erro).toMatchObject({ status: 422 });
+    expect(await api.usuarios.atualizarPerfil({ nome: 'Elisa P. Prado' })).toMatchObject({
+      nome: 'Elisa P. Prado',
+      identificador_publico: 'elisaprado',
+    });
   });
 });
 
 describe('folha Editar perfil', () => {
   async function abrirEdicao() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getByTestId('feed')).toBeOnTheScreen());

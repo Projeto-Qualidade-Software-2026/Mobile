@@ -37,7 +37,7 @@ async function capturarErro(promessa: Promise<unknown>): Promise<ApiErro> {
 
 describe('api de curtidas', () => {
   beforeEach(async () => {
-    await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
   });
 
   test('PUT e DELETE sao idempotentes', async () => {
@@ -73,7 +73,7 @@ describe('api de curtidas', () => {
 
 describe('api de comentarios', () => {
   beforeEach(async () => {
-    await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
   });
 
   test('pagina em ordem crescente de data ate proximo_cursor nulo', async () => {
@@ -139,8 +139,8 @@ describe('na tela', () => {
 
   async function entrarNoFeed() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getByText('texto do post')).toBeOnTheScreen());

@@ -1,6 +1,16 @@
-import { requisitar } from './cliente';
+import { ehEnvelope, requisitar } from './cliente';
 import { enviarMidia, type ArquivoLocal } from './midias';
-import type { EstadoCurtida, MetaPaginacao, NovaPostagem, Post } from './tipos';
+import type {
+  EstadoCurtida,
+  MetaPaginacao,
+  NovaPostagem,
+  Post,
+  RespostaSucesso,
+} from './tipos';
+
+// PENDENTE: o back ainda nao tem rotas de postagens (so o model Publicacao e a
+// migration). Ate la, todas as chamadas daqui sao respondidas pelo mock
+// (simulada: true), mesmo com EXPO_PUBLIC_API_URL definida.
 
 // Limite de POST /postagens; acima disso o servidor responde 422 dados_invalidos.
 export const LIMITE_CONTEUDO = 280;
@@ -16,14 +26,21 @@ export interface PaginaPosts {
   proximoCursor: string | null;
 }
 
+// Mantido aqui para quem ja importava de posts.
+export { ehEnvelope };
+
 // Postagens dos amigos aceitos e as proprias, mais recentes primeiro.
 // Sem cursor = primeira pagina. limite: padrao 20, maximo 50 (o servidor limita).
 export async function listarFeed(cursor?: string | null, limite = 20): Promise<PaginaPosts> {
-  const { dados, meta } = await requisitar<Post[], MetaPaginacao>({
-    metodo: 'GET',
-    caminho: '/feed',
-    query: { cursor: cursor ?? undefined, limite },
-  });
+  const { dados, meta } = await requisitar<RespostaSucesso<Post[], MetaPaginacao>>(
+    {
+      metodo: 'GET',
+      caminho: '/feed',
+      query: { cursor: cursor ?? undefined, limite },
+      simulada: true,
+    },
+    ehEnvelope,
+  );
   return { posts: dados, proximoCursor: meta.proximo_cursor };
 }
 
@@ -46,7 +63,10 @@ export async function criarPostagem(
   const corpo: NovaPostagem = arquivo
     ? { conteudo, midia: await enviarMidia(arquivo) }
     : { conteudo };
-  const { dados } = await requisitar<Post>({ metodo: 'POST', caminho: '/postagens', corpo });
+  const { dados } = await requisitar<RespostaSucesso<Post>>(
+    { metodo: 'POST', caminho: '/postagens', corpo, simulada: true },
+    ehEnvelope,
+  );
   ouvintesPostagemCriada.forEach((ouvinte) => ouvinte(dados));
   return dados;
 }
@@ -55,23 +75,26 @@ export async function criarPostagem(
 // quando o post nao veio de uma lista (ex.: notificacao, pagina atualizada na web).
 // 404 nao_encontrado vira ApiErro.
 export async function buscar(postId: number): Promise<Post> {
-  const { dados } = await requisitar<Post>({ metodo: 'GET', caminho: `/postagens/${postId}` });
+  const { dados } = await requisitar<RespostaSucesso<Post>>(
+    { metodo: 'GET', caminho: `/postagens/${postId}`, simulada: true },
+    ehEnvelope,
+  );
   return dados;
 }
 
 // PUT e DELETE sao idempotentes: clique duplo ou reenvio nao distorcem a contagem.
 export async function curtir(postId: number): Promise<EstadoCurtida> {
-  const { dados } = await requisitar<EstadoCurtida>({
-    metodo: 'PUT',
-    caminho: `/postagens/${postId}/curtida`,
-  });
+  const { dados } = await requisitar<RespostaSucesso<EstadoCurtida>>(
+    { metodo: 'PUT', caminho: `/postagens/${postId}/curtida`, simulada: true },
+    ehEnvelope,
+  );
   return dados;
 }
 
 export async function descurtir(postId: number): Promise<EstadoCurtida> {
-  const { dados } = await requisitar<EstadoCurtida>({
-    metodo: 'DELETE',
-    caminho: `/postagens/${postId}/curtida`,
-  });
+  const { dados } = await requisitar<RespostaSucesso<EstadoCurtida>>(
+    { metodo: 'DELETE', caminho: `/postagens/${postId}/curtida`, simulada: true },
+    ehEnvelope,
+  );
   return dados;
 }

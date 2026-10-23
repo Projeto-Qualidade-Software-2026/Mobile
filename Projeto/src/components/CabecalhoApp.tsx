@@ -40,7 +40,7 @@ export function CabecalhoApp() {
             hitSlop={8}
             accessibilityRole="button"
             accessibilityLabel="Meu perfil">
-            <Avatar nome={usuario.nome} url={usuario.avatarUrl} tamanho={30} />
+            <Avatar nome={usuario.nome} url={usuario.avatar_url ?? null} tamanho={30} />
           </Pressable>
         ) : null}
       </View>

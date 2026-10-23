@@ -22,8 +22,8 @@ afterEach(() => {
 
 async function entrarComo(email: string) {
   await renderRouter('./src/app');
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-  await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), email);
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+  await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), email);
   await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
   await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
   await waitFor(() => expect(screen.getByTestId('feed')).toBeOnTheScreen());
@@ -31,7 +31,7 @@ async function entrarComo(email: string) {
 
 describe('api de notificacoes', () => {
   test('lista as do usuario, mais recentes primeiro, e conta as nao lidas', async () => {
-    await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
     const { notificacoes, proximoCursor } = await api.notificacoes.listar();
 
     expect(notificacoes.map((n) => n.tipo)).toEqual(['curtida', 'comentario', 'seguir', 'mencao']);
@@ -45,7 +45,7 @@ describe('api de notificacoes', () => {
   });
 
   test('cada usuario so ve as proprias', async () => {
-    await api.auth.entrar({ email: 'bruno@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'bruno@teste.com', senha: SENHA_MOCK });
     expect((await api.notificacoes.listar()).notificacoes).toEqual([]);
     expect(await api.notificacoes.contarNaoLidas()).toBe(0);
   });

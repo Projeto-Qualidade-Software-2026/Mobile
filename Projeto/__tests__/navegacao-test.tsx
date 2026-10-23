@@ -24,12 +24,12 @@ afterEach(() => {
 async function abrirApp() {
   const app = renderRouter('./src/app');
   await app;
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
   return { getPathname: app.getPathname };
 }
 
 async function fazerLogin() {
-  await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+  await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
   await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
   await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
   await waitFor(() => expect(screen.getAllByText(/Ana Souza/).length).toBeGreaterThan(0));
@@ -55,7 +55,7 @@ test('401 em qualquer rota protegida volta para o login', async () => {
     await expect(api.posts.listarFeed()).rejects.toThrow();
   });
 
-  await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+  await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
   expect(app.getPathname()).toBe('/login');
 });
 

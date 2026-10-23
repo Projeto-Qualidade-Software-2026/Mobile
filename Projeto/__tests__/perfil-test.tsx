@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 import { act, fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
 
-import { ApiErro, api, type Amizade, type Post } from '@/api';
+import { ApiErro, api, type Post, type RelacaoAmizade } from '@/api';
 import { definirTransporte } from '@/api/cliente';
 import { SENHA_MOCK } from '@/api/mock/dados';
 import { configurarMock, transporteMock } from '@/api/mock/transporte-mock';
@@ -37,14 +37,14 @@ async function capturarErro(promessa: Promise<unknown>): Promise<ApiErro> {
 
 describe('api de perfil', () => {
   beforeEach(async () => {
-    await api.auth.entrar({ email: 'ana@teste.com', senha: SENHA_MOCK });
+    await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
   });
 
-  test.each<[string, Amizade, boolean]>([
+  test.each<[string, RelacaoAmizade, boolean]>([
     ['anasouza', 'eu_mesmo', false],
     ['brunolima', 'aceita', true],
-    ['carlamendes', 'pendente_enviada', true],
-    ['diegorocha', 'pendente_recebida', true],
+    ['carlamendes', 'pendente_recebida', true],
+    ['diegorocha', 'pendente_enviada', true],
     ['elisaprado', 'nenhuma', false],
   ])('@%s visto pela Ana: amizade %s', async (usuario, amizade, temId) => {
     const perfil = await api.usuarios.buscarPerfil(usuario);
@@ -84,8 +84,8 @@ describe('api de perfil', () => {
 describe('tela de perfil', () => {
   async function entrar() {
     await renderRouter('./src/app');
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
-    await fireEvent.changeText(screen.getByPlaceholderText('E-mail'), 'ana@teste.com');
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'ana@teste.com');
     await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
     await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
     await waitFor(() => expect(screen.getAllByText(/Bruno Lima/).length).toBeGreaterThan(0));
@@ -105,8 +105,8 @@ describe('tela de perfil', () => {
 
   test.each<[string, string]>([
     ['anasouza', 'Editar perfil'],
-    ['carlamendes', 'Solicitacao enviada'],
-    ['diegorocha', 'Aceitar solicitacao'],
+    ['carlamendes', 'Aceitar solicitacao'],
+    ['diegorocha', 'Solicitacao enviada'],
     ['elisaprado', 'Adicionar amigo'],
   ])('botao decidido pela amizade: @%s mostra "%s"', async (usuario, rotulo) => {
     await entrar();
@@ -181,7 +181,7 @@ describe('tela de perfil', () => {
     expect(chamadas.some((c) => c.caminho === '/usuarios/anasouza/postagens')).toBe(true);
 
     await fireEvent.press(screen.getByRole('button', { name: 'Sair' }));
-    await waitFor(() => expect(screen.getByPlaceholderText('E-mail')).toBeOnTheScreen());
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
   });
 
   test('@ inexistente mostra usuario nao encontrado', async () => {
