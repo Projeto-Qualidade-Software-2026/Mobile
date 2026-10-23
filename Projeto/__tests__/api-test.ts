@@ -112,10 +112,24 @@ describe('falhas de transporte', () => {
     expect(erro).toMatchObject({ codigo: 'SEM_CONEXAO', status: 0 });
   });
 
-  test('sem rede na abertura mantem o token salvo', async () => {
+  // Nossa regra (Luca-dev): so 401 vale como "sem sessao"; rede/5xx rejeitam e o app
+  // mostra "Nao foi possivel conectar" em vez do login. Token no formato numerico (develop).
+  test('sem rede na abertura rejeita (nao e "sem sessao") e mantem o token salvo', async () => {
     await salvarToken('mock.1.9999999999999');
     definirTransporte(() => Promise.reject(new TypeError('Network request failed')));
-    expect(await api.auth.restaurarSessao()).toBeNull();
+    const erro = await capturarErro(api.auth.restaurarSessao());
+    expect(erro.codigo).toBe('SEM_CONEXAO');
+    expect(await obterToken()).toBe('mock.1.9999999999999');
+  });
+
+  test('500 na abertura tambem rejeita e mantem o token salvo', async () => {
+    await salvarToken('mock.1.9999999999999');
+    definirTransporte(async () => ({
+      status: 500,
+      corpo: { erro: { codigo: 'ERRO_INTERNO', mensagem: 'Erro no servidor.' } },
+    }));
+    const erro = await capturarErro(api.auth.restaurarSessao());
+    expect(erro.status).toBe(500);
     expect(await obterToken()).toBe('mock.1.9999999999999');
   });
 

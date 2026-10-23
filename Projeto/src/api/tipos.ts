@@ -33,6 +33,9 @@ export interface Usuario {
   nome: string;
   identificador_publico: string;
   email: string;
+  // PENDENTE: o back ainda nao tem foto de perfil. O mock envia; sem ela, o app
+  // mostra as iniciais do nome.
+  avatar_url?: string | null;
 }
 
 // POST /login: "login" aceita o e-mail ou o identificador publico.
@@ -103,8 +106,9 @@ export type MotivoReprovacao = 'violencia' | 'odio' | 'assedio' | 'conteudo_peri
 
 export interface NovaPostagem {
   conteudo: string;
-  // PENDENTE: foto como data URI ("data:image/jpeg;base64,..."); formato a alinhar com o back.
-  imagem?: string;
+  // PENDENTE: fora do contrato atual de POST /postagens (vem do mockup). O arquivo
+  // sobe antes (POST /midias); o post so leva a midia devolvida. Alinhar com o back.
+  midia?: Midia;
 }
 
 // proximo_cursor nulo = fim da lista. O cursor e opaco: o cliente so devolve o que recebeu.
@@ -117,6 +121,9 @@ export interface AutorPost {
   nome: string;
   usuario: string;
   avatar_url: string | null;
+  // PENDENTE: fora do contrato (vem do prototipo do Figma): selo ao lado do nome
+  // no card. Opcional porque o back ainda nao envia.
+  curso?: string | null;
 }
 
 export interface Post {
@@ -127,7 +134,49 @@ export interface Post {
   curtidas: number;
   comentarios: number;
   curtido_por_mim: boolean;
-  imagem_url?: string | null;
+  // PENDENTE: fora do contrato atual de GET /feed (vem do mockup). Foto ou video.
+  midia?: Midia | null;
+}
+
+// ---------- Perfil completo (rota simulada, prototipo do Figma) ----------
+
+// Relacao de quem esta vendo com o perfil; decide o botao da tela sem outra chamada.
+// (Nao confundir com Amizade, o registro de amizade do back.)
+export type RelacaoAmizade =
+  | 'nenhuma'
+  | 'pendente_enviada'
+  | 'pendente_recebida'
+  | 'aceita'
+  | 'eu_mesmo';
+
+// Resposta de GET /usuarios/{usuario}.
+export interface PerfilUsuario {
+  id: number;
+  nome: string;
+  usuario: string;
+  avatar_url: string | null;
+  total_postagens: number;
+  amizade: RelacaoAmizade;
+  // Nulo quando amizade e nenhuma ou eu_mesmo.
+  amizade_id: number | null;
+  // PENDENTE: campos abaixo vem do prototipo do Figma, fora do contrato de
+  // GET /usuarios/{usuario}. Alinhar com o back.
+  curso: string | null;
+  // Ano ou periodo, como texto livre: "4o Ano", "Professor".
+  ano: string | null;
+  bio: string;
+  seguidores: number;
+  seguindo: number;
+}
+
+// Corpo de PUT /usuarios/me (Editar perfil): os campos do prototipo que o back nao
+// tem. Nome e identificador vao pelo PUT /perfil real. PENDENTE: rota do mobile.
+export interface EdicaoPerfil {
+  curso: string | null;
+  ano: string | null;
+  bio: string;
+  // Nova foto ja enviada por POST /midias; ausente mantem a atual.
+  avatar_url?: string;
 }
 
 // Resposta de PUT e DELETE /postagens/{id}/curtida.
@@ -145,4 +194,67 @@ export interface Comentario {
 
 export interface NovoComentario {
   conteudo: string;
+}
+
+// ---------- Mensagens, noticias e notificacoes (rotas simuladas) ----------
+
+// Mensagens: sem contrato do PMO; formato definido pelo mobile seguindo o Figma
+// e as convencoes da API. PENDENTE: alinhar com o back.
+
+// Foto ou video anexado a um post ou mensagem; url vem de POST /midias.
+export interface Midia {
+  tipo: 'imagem' | 'video';
+  url: string;
+}
+
+export interface Mensagem {
+  id: number;
+  conteudo: string;
+  midia: Midia | null;
+  criado_em: string;
+  // true quando quem esta logado enviou (balao azul, a direita).
+  de_mim: boolean;
+}
+
+export interface Conversa {
+  id: number;
+  // O outro participante (conversas sao sempre entre duas pessoas).
+  participante: AutorPost;
+  ultima_mensagem: Omit<Mensagem, 'id'> | null;
+  nao_lidas: number;
+}
+
+export interface NovaMensagem {
+  conteudo: string;
+  // O arquivo sobe antes (POST /midias); a mensagem so leva a url devolvida.
+  midia?: Midia;
+}
+
+// Noticias da universidade: sem contrato do PMO; formato definido pelo mobile
+// seguindo o Figma. PENDENTE: alinhar com o back.
+export interface Noticia {
+  id: number;
+  titulo: string;
+  resumo: string;
+  imagem_url: string | null;
+  // Pesquisa, Eventos, Biblioteca, Conquistas, Estagios (ou outra que o back criar).
+  categoria: string;
+  publicado_em: string;
+}
+
+// Notificacoes: sem contrato do PMO; formato definido pelo mobile seguindo o
+// Figma (sem "republicou", descartado). PENDENTE: alinhar com o back.
+export type TipoNotificacao = 'curtida' | 'comentario' | 'seguir' | 'mencao';
+
+export interface Notificacao {
+  id: number;
+  tipo: TipoNotificacao;
+  // Quem gerou a notificacao.
+  usuario: AutorPost;
+  // Complemento depois do nome, ja pronto para a tela: "curtiu sua publicacao".
+  texto: string;
+  criado_em: string;
+  lida: boolean;
+  // Post relacionado (curtida, comentario, mencao); nulo em "seguir".
+  post_id: number | null;
 }

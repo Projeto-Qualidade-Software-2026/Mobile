@@ -1,27 +1,24 @@
-import * as SecureStore from 'expo-secure-store';
-import { Platform } from 'react-native';
+import { criarArmazenamento } from '@/lib/armazenamento';
 
-const CHAVE = 'auth.token';
-
-// SecureStore nao existe na web; la o token vive so em memoria (nao persiste).
-const persistente = Platform.OS !== 'web';
+// SecureStore no celular; localStorage na web (sobrevive a atualizar a pagina).
+const armazenamento = criarArmazenamento('auth.token');
 
 // undefined = ainda nao lido do armazenamento.
 let cache: string | null | undefined;
 
 export async function obterToken(): Promise<string | null> {
   if (cache === undefined) {
-    cache = persistente ? await SecureStore.getItemAsync(CHAVE) : null;
+    cache = await armazenamento.ler();
   }
   return cache;
 }
 
 export async function salvarToken(token: string): Promise<void> {
   cache = token;
-  if (persistente) await SecureStore.setItemAsync(CHAVE, token);
+  await armazenamento.gravar(token);
 }
 
 export async function limparToken(): Promise<void> {
   cache = null;
-  if (persistente) await SecureStore.deleteItemAsync(CHAVE);
+  await armazenamento.apagar();
 }

@@ -1,22 +1,38 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { api, mensagemDeErro, type Amizade } from '@/api';
+import { useEstilos, useTema } from '@/aparencia/TemaProvider';
+import { TelaPerfil } from '@/components/TelaPerfil';
 import { useSessao } from '@/sessao/SessaoProvider';
-import { cores } from '@/tema';
+import type { Cores } from '@/tema';
 
+// A aba Perfil e o proprio perfil (o mesmo de tocar na propria foto), no layout do
+// prototipo. Abaixo dos numeros, as amizades do back: seu ID, solicitacoes recebidas,
+// amigos e "Adicionar" pelo ID (o back ainda nao tem busca de usuarios). E o "Sair".
 export default function Perfil() {
-  const { usuario, sair, atualizarPerfil } = useSessao();
+  const { usuario, sair } = useSessao();
+  if (!usuario) return null;
+
+  return (
+    <TelaPerfil
+      usuario={usuario.identificador_publico}
+      extraCabecalho={<Amizades onSair={sair} />}
+    />
+  );
+}
+
+function Amizades({ onSair }: { onSair: () => void }) {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  const { usuario } = useSessao();
   const [amizades, setAmizades] = useState<Amizade[]>([]);
   const [solicitacoes, setSolicitacoes] = useState<Amizade[]>([]);
-  const [editando, setEditando] = useState(false);
-  const [nome, setNome] = useState('');
-  const [identificador, setIdentificador] = useState('');
   const [idAmigo, setIdAmigo] = useState('');
   const [aviso, setAviso] = useState<string | null>(null);
   const [erro, setErro] = useState<string | null>(null);
 
-  const carregarAmizades = useCallback(
+  const carregar = useCallback(
     () =>
       Promise.all([api.amizades.listar(), api.amizades.solicitacoesRecebidas()]).then(
         ([aceitas, pendentes]) => {
@@ -29,8 +45,8 @@ export default function Perfil() {
   );
 
   useEffect(() => {
-    carregarAmizades();
-  }, [carregarAmizades]);
+    carregar();
+  }, [carregar]);
 
   if (!usuario) return null;
 
@@ -47,23 +63,10 @@ export default function Perfil() {
     }
   }
 
-  function abrirEdicao() {
-    setNome(usuario!.nome);
-    setIdentificador(usuario!.identificador_publico);
-    setEditando(true);
-  }
-
-  async function salvarPerfil() {
-    const salvou = await executar(
-      () => atualizarPerfil({ nome: nome.trim(), identificador_publico: identificador.trim() }),
-      'Perfil atualizado.',
-    );
-    if (salvou) setEditando(false);
-  }
-
   async function enviarSolicitacao() {
     const id = Number(idAmigo);
     if (!Number.isInteger(id) || id <= 0) {
+      setAviso(null);
       setErro('Informe o ID numerico do usuario.');
       return;
     }
@@ -74,49 +77,21 @@ export default function Perfil() {
 
   async function aceitar(amizade: Amizade) {
     await executar(() => api.amizades.aceitar(amizade.id), 'Solicitacao aceita.');
-    await carregarAmizades();
+    await carregar();
   }
 
   return (
-    <ScrollView style={styles.tela} contentContainerStyle={styles.container}>
-      {editando ? (
-        <View style={styles.bloco}>
-          <TextInput style={styles.campo} placeholder="Nome" value={nome} onChangeText={setNome} />
-          <TextInput
-            style={styles.campo}
-            placeholder="Usuario"
-            autoCapitalize="none"
-            value={identificador}
-            onChangeText={setIdentificador}
-          />
-          <View style={styles.linha}>
-            <Pressable style={styles.botaoPrimario} onPress={salvarPerfil} accessibilityRole="button">
-              <Text style={styles.textoPrimario}>Salvar</Text>
-            </Pressable>
-            <Pressable style={styles.botao} onPress={() => setEditando(false)} accessibilityRole="button">
-              <Text style={styles.textoBotao}>Cancelar</Text>
-            </Pressable>
-          </View>
-        </View>
-      ) : (
-        <View style={styles.bloco}>
-          <Text style={styles.nome}>{usuario.nome}</Text>
-          <Text style={styles.secundario}>@{usuario.identificador_publico}</Text>
-          <Text style={styles.secundario}>
-            {amizades.length} {amizades.length === 1 ? 'amigo' : 'amigos'} · seu ID: {usuario.id}
-          </Text>
-          <Pressable style={styles.botao} onPress={abrirEdicao} accessibilityRole="button">
-            <Text style={styles.textoBotao}>Editar perfil</Text>
-          </Pressable>
-        </View>
-      )}
+    <View style={styles.bloco}>
+      <Text style={styles.secundario}>
+        {amizades.length} {amizades.length === 1 ? 'amigo' : 'amigos'} · seu ID: {usuario.id}
+      </Text>
 
-      {aviso && <Text style={styles.aviso}>{aviso}</Text>}
-      {erro && <Text style={styles.erro}>{erro}</Text>}
+      {aviso ? <Text style={styles.aviso}>{aviso}</Text> : null}
+      {erro ? <Text style={styles.erro}>{erro}</Text> : null}
 
-      {solicitacoes.length > 0 && (
-        <View style={styles.bloco}>
-          <Text style={styles.secao}>Solicitacoes recebidas</Text>
+      {solicitacoes.length > 0 ? (
+        <View style={styles.secao}>
+          <Text style={styles.tituloSecao}>Solicitacoes recebidas</Text>
           {solicitacoes.map((s) => (
             <View key={s.id} style={styles.item}>
               <Text style={styles.itemTexto}>
@@ -132,11 +107,11 @@ export default function Perfil() {
             </View>
           ))}
         </View>
-      )}
+      ) : null}
 
-      <View style={styles.bloco}>
-        <Text style={styles.secao}>Amigos</Text>
-        {amizades.length === 0 && <Text style={styles.secundario}>Nenhum amigo ainda.</Text>}
+      <View style={styles.secao}>
+        <Text style={styles.tituloSecao}>Amigos</Text>
+        {amizades.length === 0 ? <Text style={styles.secundario}>Nenhum amigo ainda.</Text> : null}
         {amizades.map((a) => {
           const amigo = api.amizades.amigoDe(a, usuario);
           return (
@@ -150,61 +125,66 @@ export default function Perfil() {
           <TextInput
             style={[styles.campo, styles.campoFlex]}
             placeholder="ID do usuario"
+            placeholderTextColor={cores.textoSecundario}
+            selectionColor={cores.destaque}
             keyboardType="number-pad"
             value={idAmigo}
             onChangeText={setIdAmigo}
           />
-          <Pressable style={styles.botaoPrimario} onPress={enviarSolicitacao} accessibilityRole="button">
+          <Pressable
+            style={styles.botaoPrimario}
+            onPress={enviarSolicitacao}
+            accessibilityRole="button">
             <Text style={styles.textoPrimario}>Adicionar</Text>
           </Pressable>
         </View>
       </View>
 
-      <Pressable style={styles.botao} onPress={sair} accessibilityRole="button">
+      <Pressable style={styles.botaoSair} onPress={onSair} accessibilityRole="button">
         <Text style={styles.textoSair}>Sair</Text>
       </Pressable>
-    </ScrollView>
+    </View>
   );
 }
 
-const styles = StyleSheet.create({
-  tela: { flex: 1, backgroundColor: cores.fundo },
-  container: { padding: 24, gap: 20 },
-  bloco: { gap: 8 },
-  linha: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-  nome: { fontSize: 22, fontWeight: '700', color: cores.texto },
-  secundario: { color: cores.textoSecundario },
-  secao: { fontSize: 16, fontWeight: '600', color: cores.texto },
-  item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  itemTexto: { color: cores.texto, flexShrink: 1 },
-  aviso: { color: cores.primaria },
-  erro: { color: cores.erro },
-  campo: {
-    borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 10,
-    fontSize: 16,
-    color: cores.texto,
-  },
-  campoFlex: { flex: 1 },
-  botao: {
-    borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: 10,
-    paddingVertical: 12,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-  },
-  textoBotao: { color: cores.texto, fontWeight: '600' },
-  botaoPrimario: {
-    backgroundColor: cores.primaria,
-    borderRadius: 10,
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-  },
-  textoPrimario: { color: cores.sobrePrimaria, fontWeight: '600' },
-  textoSair: { color: cores.erro, fontWeight: '600' },
-});
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    bloco: { marginTop: 12, gap: 12 },
+    secao: { gap: 8 },
+    tituloSecao: { fontSize: 15, fontWeight: '700', color: cores.textoMarca },
+    secundario: { fontSize: 13, color: cores.textoSecundario },
+    item: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+    itemTexto: { flexShrink: 1, fontSize: 14, color: cores.texto },
+    aviso: { color: cores.destaque },
+    erro: { color: cores.erro },
+    linha: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+    campo: {
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 10,
+      paddingHorizontal: 12,
+      paddingVertical: 9,
+      fontSize: 15,
+      color: cores.texto,
+      backgroundColor: cores.fundoComentario,
+    },
+    campoFlex: { flex: 1 },
+    botaoPrimario: {
+      backgroundColor: cores.primaria,
+      borderRadius: 10,
+      paddingVertical: 9,
+      paddingHorizontal: 16,
+      alignItems: 'center',
+    },
+    textoPrimario: { color: cores.sobrePrimaria, fontWeight: '600' },
+    botaoSair: {
+      alignSelf: 'stretch',
+      marginTop: 4,
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 10,
+      paddingVertical: 10,
+      alignItems: 'center',
+    },
+    textoSair: { color: cores.erro, fontWeight: '600' },
+  });

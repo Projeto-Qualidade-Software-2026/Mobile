@@ -1,4 +1,5 @@
 import { requisitar, usandoBackReal } from './cliente';
+import { ApiErro } from './erros';
 import { definirUsuarioExterno } from './mock/servidor';
 import { limparToken, obterToken, salvarToken } from './token';
 import type {
@@ -59,15 +60,17 @@ export async function sair(): Promise<void> {
 }
 
 // Na abertura do app: se ha token salvo, confirma com o servidor quem e o usuario.
+// null = sem sessao (nao ha token ou o servidor recusou com 401, que ja apagou o token).
+// Qualquer outra falha (sem rede, timeout, 5xx) rejeita: o token continua guardado e
+// quem chamou decide como tentar de novo, em vez de mandar o usuario para o login.
 export async function restaurarSessao(): Promise<Usuario | null> {
   if (!(await obterToken())) return null;
   try {
     const usuario = await buscarEu();
     sincronizarMock(usuario);
     return usuario;
-  } catch {
-    // Um 401 ja apagou o token no cliente. Sem rede, o token fica guardado
-    // e a proxima abertura do app tenta de novo.
-    return null;
+  } catch (erro) {
+    if (erro instanceof ApiErro && erro.status === 401) return null;
+    throw erro;
   }
 }

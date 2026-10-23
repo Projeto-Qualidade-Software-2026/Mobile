@@ -34,6 +34,11 @@ function ehObjeto(corpo: unknown): corpo is Record<string, unknown> {
   return typeof corpo === 'object' && corpo !== null && !Array.isArray(corpo);
 }
 
+// Resposta das rotas simuladas: envelope { dados, meta }.
+export function ehEnvelope(corpo: unknown): boolean {
+  return typeof corpo === 'object' && corpo !== null && 'dados' in corpo;
+}
+
 function ehErroEnvelope(corpo: unknown): corpo is CorpoErro {
   if (!ehObjeto(corpo) || !ehObjeto(corpo.erro)) return false;
   return 'codigo' in corpo.erro && 'mensagem' in corpo.erro;
