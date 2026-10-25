@@ -297,7 +297,7 @@ export const noticias: Noticia[] = [
     titulo: 'Toledo Prudente abre inscricoes para Iniciacao Cientifica 2026',
     resumo:
       'As inscricoes para o PIBIC 2026 estao abertas ate 30 de setembro. Sao 150 vagas com bolsas de R$ 600/mes para alunos de todos os cursos.',
-    imagem_url: imagemNoticia('photo-1523050854058-8df90110c9f1'),
+    imagem_url: imagemNoticia('photo-1541339907198-e08756dedf3f'),
     categoria: 'Pesquisa',
     publicado_em: '2026-09-02T12:00:00Z',
   },

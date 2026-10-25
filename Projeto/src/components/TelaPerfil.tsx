@@ -228,9 +228,10 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
   );
 }
 
-// Foto da faculdade sobre o degrade azul, como na capa do prototipo.
+// Foto da faculdade sobre o degrade azul, como na capa do prototipo. A foto original do
+// prototipo (photo-1523050854058) saiu do Unsplash; esta e a mesma usada no web e no back.
 const FOTO_CAPA =
-  'https://images.unsplash.com/photo-1523050854058-8df90110c9f1?w=800&fit=crop&auto=format';
+  'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=800&fit=crop&auto=format';
 
 function CabecalhoPerfil({ perfil, extra }: { perfil: PerfilUsuario; extra?: ReactNode }) {
   const { cores } = useTema();
