@@ -1,8 +1,9 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { useEstilos } from '@/aparencia/TemaProvider';
+import { useEstilos, useTema } from '@/aparencia/TemaProvider';
 import { Avatar } from '@/components/Avatar';
 import { BotaoNotificacoes } from '@/components/BotaoNotificacoes';
 import { BotaoTema } from '@/components/BotaoTema';
@@ -13,6 +14,7 @@ import type { Cores } from '@/tema';
 // inicio); tema, sino de notificacoes e o avatar (que leva ao perfil) a direita.
 export function CabecalhoApp() {
   const styles = useEstilos(criarEstilos);
+  const { cores } = useTema();
   const insets = useSafeAreaInsets();
   const { usuario } = useSessao();
 
@@ -32,6 +34,14 @@ export function CabecalhoApp() {
       </Pressable>
 
       <View style={styles.acoes}>
+        {/* Busca de pessoas pelo @. */}
+        <Pressable
+          onPress={() => router.push('/explorar')}
+          hitSlop={8}
+          accessibilityRole="button"
+          accessibilityLabel="Buscar pessoas">
+          <Ionicons name="search" size={22} color={cores.texto} />
+        </Pressable>
         <BotaoTema />
         <BotaoNotificacoes />
         {usuario ? (

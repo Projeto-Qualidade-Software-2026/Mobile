@@ -33,15 +33,38 @@ export function aoAlterarPost(ouvinte: Ouvinte): () => void {
   return () => ouvintes.delete(ouvinte);
 }
 
+type OuvinteRemocao = (id: number) => void;
+const ouvintesRemocao = new Set<OuvinteRemocao>();
+
+// Post apagado (pelo autor): sai de todas as listas abertas.
+export function removerPost(id: number): void {
+  lembrados.delete(id);
+  ouvintesRemocao.forEach((ouvinte) => ouvinte(id));
+}
+
+export function aoRemoverPost(ouvinte: OuvinteRemocao): () => void {
+  ouvintesRemocao.add(ouvinte);
+  return () => ouvintesRemocao.delete(ouvinte);
+}
+
+// Apaga no servidor e tira o post de todas as telas.
+export async function apagarPost(id: number): Promise<void> {
+  await api.posts.apagar(id);
+  removerPost(id);
+}
+
 // Mantem uma lista de posts da tela em dia com as mudancas feitas em qualquer tela.
 export function useSincronizarPosts(setPosts: Dispatch<SetStateAction<Post[]>>): void {
-  useEffect(
-    () =>
-      aoAlterarPost((id, atualizar) =>
-        setPosts((atuais) => atuais.map((p) => (p.id === id ? atualizar(p) : p))),
-      ),
-    [setPosts],
-  );
+  useEffect(() => {
+    const pararAlteracoes = aoAlterarPost((id, atualizar) =>
+      setPosts((atuais) => atuais.map((p) => (p.id === id ? atualizar(p) : p))),
+    );
+    const pararRemocoes = aoRemoverPost((id) => setPosts((atuais) => atuais.filter((p) => p.id !== id)));
+    return () => {
+      pararAlteracoes();
+      pararRemocoes();
+    };
+  }, [setPosts]);
 }
 
 export function contarComentario(postId: number): void {

@@ -23,13 +23,16 @@ import { MidiaPostTelaCheia } from '@/components/MidiaPostTelaCheia';
 import { SeloCurso } from '@/components/SeloCurso';
 import { CapaVideo } from '@/components/Video';
 import { dataCompleta, formatarContagem } from '@/lib/formatacao';
+import { confirmar } from '@/lib/confirmar';
 import {
   alternarCurtida,
   aoAlterarPost,
+  apagarPost,
   contarComentario,
   lembrarPost,
   postLembrado,
 } from '@/lib/postsSincronizados';
+import { useSessao } from '@/sessao/SessaoProvider';
 import type { Cores } from '@/tema';
 
 function voltar() {
@@ -52,6 +55,8 @@ export default function PostAberto() {
   const [buscando, setBuscando] = useState(() => !postLembrado(postId));
   const [erro, setErro] = useState<unknown>(null);
   const [fotoAberta, setFotoAberta] = useState(false);
+  const [erroAoApagar, setErroAoApagar] = useState<string | null>(null);
+  const { usuario } = useSessao();
 
   const buscar = useCallback(() => {
     let ativo = true;
@@ -87,12 +92,36 @@ export default function PostAberto() {
     [postId],
   );
 
+  const meu = !!post && usuario?.id === post.autor.id;
+
+  // So o autor apaga; o post sai de todas as listas e a tela volta.
+  async function apagar() {
+    if (!post) return;
+    const sim = await confirmar(
+      'Apagar publicacao?',
+      'Ela sai do seu perfil e do feed dos seus amigos, com as curtidas e os comentarios.',
+      'Apagar',
+    );
+    if (!sim) return;
+    try {
+      await apagarPost(post.id);
+      voltar();
+    } catch (e) {
+      setErroAoApagar(mensagemDeErro(e));
+    }
+  }
+
   const cabecalho = (
     <View style={[styles.cabecalho, { paddingTop: insets.top + 8 }]}>
       <Pressable onPress={voltar} hitSlop={12} accessibilityRole="button" accessibilityLabel="Voltar">
         <Ionicons name="arrow-back" size={24} color={cores.texto} />
       </Pressable>
-      <Text style={styles.titulo}>Post</Text>
+      <Text style={[styles.titulo, styles.tituloFlex]}>Post</Text>
+      {meu ? (
+        <Pressable onPress={apagar} hitSlop={12} accessibilityRole="button" accessibilityLabel="Apagar publicacao">
+          <Ionicons name="trash-outline" size={22} color={cores.textoSecundario} />
+        </Pressable>
+      ) : null}
     </View>
   );
 
@@ -109,17 +138,23 @@ export default function PostAberto() {
 
   if (!post) {
     const naoEncontrado = erro instanceof ApiErro && erro.status === 404;
+    // Post de quem nao e amigo: o back responde 403 (mesma regra do feed).
+    const soAmigos = erro instanceof ApiErro && erro.status === 403;
     return (
       <View style={styles.tela}>
         {cabecalho}
         <View style={styles.centro}>
           <Text style={styles.tituloFalha}>
-            {naoEncontrado ? 'Post nao encontrado' : 'Nao foi possivel carregar'}
+            {soAmigos ? 'Publicacao so para amigos' : naoEncontrado ? 'Post nao encontrado' : 'Nao foi possivel carregar'}
           </Text>
           <Text style={[styles.secundario, styles.centralizado]}>
-            {naoEncontrado ? 'Ele pode ter sido apagado.' : mensagemDeErro(erro)}
+            {soAmigos
+              ? 'Apenas o autor e os amigos dele podem ver esta publicacao.'
+              : naoEncontrado
+                ? 'Ele pode ter sido apagado.'
+                : mensagemDeErro(erro)}
           </Text>
-          {naoEncontrado ? (
+          {naoEncontrado || soAmigos ? (
             <Pressable onPress={() => router.replace('/')} accessibilityRole="button">
               <Text style={styles.link}>Voltar ao feed</Text>
             </Pressable>
@@ -169,6 +204,8 @@ export default function PostAberto() {
           </Pressable>
           {post.autor.curso ? <SeloCurso curso={post.autor.curso} /> : null}
         </View>
+
+        {erroAoApagar ? <Text style={styles.erro}>{erroAoApagar}</Text> : null}
 
         <Text style={styles.texto} selectable>
           {post.conteudo}
@@ -264,6 +301,8 @@ const criarEstilos = (cores: Cores) =>
       borderBottomColor: cores.borda,
     },
     titulo: { fontSize: 18, fontWeight: '700', color: cores.texto },
+    tituloFlex: { flex: 1 },
+    erro: { fontSize: 14, color: cores.erro },
     conteudoRolagem: { padding: 16, gap: 14 },
     linhaAutor: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     autor: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 12 },

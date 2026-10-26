@@ -50,6 +50,7 @@ interface Props {
 // postagens dele paginadas. Usado pela rota /usuario/<@> e pela aba Perfil.
 export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
   const styles = useEstilos(criarEstilos);
+  const { cores } = useTema();
 
   const [perfil, setPerfil] = useState<PerfilUsuario | null>(null);
   const [posts, setPosts] = useState<Post[]>([]);
@@ -59,6 +60,8 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
   const [carregandoMais, setCarregandoMais] = useState(false);
   const [erro, setErro] = useState<unknown>(null);
   const [erroAoPaginar, setErroAoPaginar] = useState(false);
+  // Perfil de quem nao e amigo: as publicacoes nao aparecem (regra do back).
+  const [restrito, setRestrito] = useState(false);
 
   // Cada recarga invalida paginas que ainda estejam a caminho.
   const geracao = useRef(0);
@@ -79,6 +82,7 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
           setPerfil(dadosPerfil);
           setPosts(pagina.posts);
           setCursor(pagina.proximoCursor);
+          setRestrito(pagina.restrito === true);
         },
         (e) => {
           if (atual()) setErro(e);
@@ -210,9 +214,19 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
           if (!erroAoPaginar) carregarMais();
         }}
         onEndReachedThreshold={0.5}
-        ListHeaderComponent={<CabecalhoPerfil perfil={perfil} extra={extraCabecalho} />}
+        ListHeaderComponent={<CabecalhoPerfil perfil={perfil} extra={extraCabecalho} onMudou={carregarInicio} />}
         ListEmptyComponent={
-          <Text style={[styles.secundario, styles.vazio]}>Nenhuma publicacao ainda.</Text>
+          restrito ? (
+            <View style={styles.restrito}>
+              <Ionicons name="lock-closed-outline" size={28} color={cores.textoSecundario} />
+              <Text style={styles.tituloFalha}>Publicacoes so para amigos</Text>
+              <Text style={[styles.secundario, styles.centralizado]}>
+                Quando voces forem amigos, as publicacoes de {perfil.nome} aparecem aqui.
+              </Text>
+            </View>
+          ) : (
+            <Text style={[styles.secundario, styles.vazio]}>Nenhuma publicacao ainda.</Text>
+          )
         }
         ListFooterComponent={
           carregandoMais ? (
@@ -233,7 +247,7 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
 const FOTO_CAPA =
   'https://images.unsplash.com/photo-1541339907198-e08756dedf3f?w=800&fit=crop&auto=format';
 
-function CabecalhoPerfil({ perfil, extra }: { perfil: PerfilUsuario; extra?: ReactNode }) {
+function CabecalhoPerfil({ perfil, extra, onMudou }: { perfil: PerfilUsuario; extra?: ReactNode; onMudou: () => void }) {
   const { cores } = useTema();
   const styles = useEstilos(criarEstilos);
 
@@ -262,7 +276,13 @@ function CabecalhoPerfil({ perfil, extra }: { perfil: PerfilUsuario; extra?: Rea
               <Text style={styles.textoEditar}>Editar perfil</Text>
             </Pressable>
           ) : (
-            <BotaoAmizade amizade={perfil.amizade} />
+            <BotaoAmizade
+              amizade={perfil.amizade}
+              amizadeId={perfil.amizade_id}
+              usuarioId={perfil.id}
+              nome={perfil.nome}
+              onMudou={onMudou}
+            />
           )}
         </View>
 
@@ -275,12 +295,15 @@ function CabecalhoPerfil({ perfil, extra }: { perfil: PerfilUsuario; extra?: Rea
           </View>
         ) : null}
         {perfil.bio ? <Text style={styles.bio}>{perfil.bio}</Text> : null}
+        {/* O back tem amizades, nao seguidores: o numero e o de amigos aceitos. */}
         <View style={styles.linhaNumeros}>
           <Text style={styles.secundario}>
-            <Text style={styles.numero}>{formatarContagem(perfil.seguindo)}</Text> seguindo
+            <Text style={styles.numero}>{formatarContagem(perfil.amigos)}</Text>{' '}
+            {perfil.amigos === 1 ? 'amigo' : 'amigos'}
           </Text>
           <Text style={styles.secundario}>
-            <Text style={styles.numero}>{formatarContagem(perfil.seguidores)}</Text> seguidores
+            <Text style={styles.numero}>{formatarContagem(perfil.total_postagens)}</Text>{' '}
+            {perfil.total_postagens === 1 ? 'publicacao' : 'publicacoes'}
           </Text>
         </View>
         {extra}
@@ -352,5 +375,6 @@ const criarEstilos = (cores: Cores) =>
     },
     tituloSecao: { fontSize: 14, fontWeight: '700', color: cores.textoMarca },
     vazio: { textAlign: 'center', padding: 24 },
+    restrito: { alignItems: 'center', gap: 8, padding: 32 },
     rodape: { paddingVertical: 16 },
   });

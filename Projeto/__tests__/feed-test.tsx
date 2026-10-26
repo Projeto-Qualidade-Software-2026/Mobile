@@ -90,6 +90,8 @@ test('sem conexao na abertura mostra o estado offline e tenta de novo', async ()
 });
 
 test('rolagem infinita envia o proximo_cursor recebido', async () => {
+  // Paginas de 4: o feed da Ana (so dela e dos amigos aceitos) tem 10 posts.
+  feed = (requisicao) => transporteMock({ ...requisicao, query: { ...requisicao.query, limite: 4 } });
   await entrarNoFeed();
   await waitFor(() => expect(chamadasFeed).toHaveLength(1));
   const primeira = await api.posts.listarFeed();

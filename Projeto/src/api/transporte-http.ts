@@ -16,7 +16,9 @@ export function criarTransporteHttp(baseUrl: string): Transporte {
 
   return async ({ metodo, caminho, query, corpo, token }) => {
     const headers: Record<string, string> = { Accept: 'application/json' };
-    if (corpo !== undefined) headers['Content-Type'] = 'application/json';
+    // Arquivos vao como multipart: o fetch monta o Content-Type com o boundary.
+    const ehFormulario = typeof FormData !== 'undefined' && corpo instanceof FormData;
+    if (corpo !== undefined && !ehFormulario) headers['Content-Type'] = 'application/json';
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const controle = new AbortController();
@@ -25,7 +27,7 @@ export function criarTransporteHttp(baseUrl: string): Transporte {
       const resposta = await fetch(`${raiz}${caminho}${montarQuery(query)}`, {
         method: metodo,
         headers,
-        body: corpo === undefined ? undefined : JSON.stringify(corpo),
+        body: corpo === undefined ? undefined : ehFormulario ? (corpo as FormData) : JSON.stringify(corpo),
         signal: controle.signal,
       });
       const texto = await resposta.text();

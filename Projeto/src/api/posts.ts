@@ -24,6 +24,8 @@ export const CODIGOS_POSTAGEM = {
 export interface PaginaPosts {
   posts: Post[];
   proximoCursor: string | null;
+  // Publicacoes de quem nao e amigo: a tela mostra "so para amigos".
+  restrito?: boolean;
 }
 
 // Mantido aqui para quem ja importava de posts.
@@ -80,6 +82,15 @@ export async function buscar(postId: number): Promise<Post> {
     ehEnvelope,
   );
   return dados;
+}
+
+// So o autor apaga (403 acesso_negado para os outros). O back leva junto curtidas,
+// comentarios e notificacoes do post.
+export async function apagar(postId: number): Promise<void> {
+  await requisitar<RespostaSucesso<{ apagado: boolean }>>(
+    { metodo: 'DELETE', caminho: `/postagens/${postId}`, simulada: true },
+    ehEnvelope,
+  );
 }
 
 // PUT e DELETE sao idempotentes: clique duplo ou reenvio nao distorcem a contagem.
