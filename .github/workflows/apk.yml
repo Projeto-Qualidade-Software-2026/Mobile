@@ -1,0 +1,89 @@
+name: APK
+
+# Gera o APK do app (EAS Build, perfil "apk" do eas.json) sem precisar buildar na mão.
+# - Tag "v*" (ex.: v1.0.0): builda e publica o APK na página de Releases.
+# - Manual (Actions > APK > Run workflow): builda e deixa o APK como artefato do run.
+# Precisa do secret EXPO_TOKEN (expo.dev > Account settings > Access tokens).
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    working-directory: Projeto
+
+env:
+  NODE_VERSION: '22'
+  NPM_VERSION: '11.6.2'
+
+jobs:
+  apk:
+    name: APK Android
+    runs-on: ubuntu-latest
+    # O build roda na nuvem da Expo e pode esperar na fila do plano gratuito.
+    timeout-minutes: 90
+    # Só a publicação na Release precisa escrever no repositório.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Conferir o EXPO_TOKEN
+        env:
+          EXPO_TOKEN: ${{ secrets.EXPO_TOKEN }}
+        run: |
+          if [ -z "$EXPO_TOKEN" ]; then
+            echo "::error title=EXPO_TOKEN ausente::Crie o token em expo.dev (Account settings > Access tokens) e salve como secret EXPO_TOKEN do repositório."
+            exit 1
+          fi
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: npm
+          cache-dependency-path: Projeto/package-lock.json
+      - run: npm install -g npm@${{ env.NPM_VERSION }}
+      - run: npm ci
+
+      - uses: expo/expo-github-action@v8
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+
+      # --wait espera o build terminar; --json devolve a URL do APK gerado.
+      - name: Build do APK (EAS)
+        run: eas build --platform android --profile apk --non-interactive --wait --json > build.json
+
+      - name: Baixar o APK
+        run: |
+          cat build.json
+          URL=$(jq -r '.[0].artifacts.buildUrl // empty' build.json)
+          if [ -z "$URL" ]; then
+            echo "::error title=Build sem APK::O EAS não devolveu o arquivo. Veja o log do build no expo.dev."
+            exit 1
+          fi
+          NOME="TPost-${GITHUB_REF_NAME//\//-}.apk"
+          curl -fL --retry 3 -o "$NOME" "$URL"
+          echo "APK_PATH=Projeto/$NOME" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: tpost-apk
+          path: ${{ env.APK_PATH }}
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Publicar na Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "$APK_PATH" \
+            --title "TPost Mobile $GITHUB_REF_NAME" \
+            --notes "APK do TPost para Android. Baixe no celular e instale (é preciso permitir a instalação de apps de fontes desconhecidas)." \
+            || gh release upload "$GITHUB_REF_NAME" "$APK_PATH" --clobber
