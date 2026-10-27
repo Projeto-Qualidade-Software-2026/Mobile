@@ -9,7 +9,9 @@ import type {
   Post,
   RespostaPerfil,
   RespostaSucesso,
+  ResultadoBusca,
   Usuario,
+  UsuarioAmizade,
 } from './tipos';
 
 export const CODIGOS_USUARIO = {
@@ -105,5 +107,28 @@ export async function listarPostagens(
     },
     ehEnvelope,
   );
-  return { posts: dados, proximoCursor: meta.proximo_cursor };
+  return { posts: dados, proximoCursor: meta.proximo_cursor, restrito: meta.restrito === true };
+}
+
+type UsuarioBusca = UsuarioAmizade & Pick<ResultadoBusca, 'amizade' | 'amizade_id'>;
+
+// Busca pelo @ (com ou sem o simbolo) ou pelo nome: GET /usuarios?busca= do back, ja com
+// a relacao de amizade de cada pessoa. Quem esta logado nao aparece no resultado.
+export async function buscar(termo: string): Promise<ResultadoBusca[]> {
+  const { data } = await requisitar<{ data: UsuarioBusca[] }>({
+    metodo: 'GET',
+    caminho: '/usuarios',
+    query: { busca: termo.trim() },
+  });
+  return data
+    .filter((u) => u.amizade !== 'eu_mesmo')
+    .map((u) => ({
+      id: u.id,
+      nome: u.name,
+      usuario: u.identificador_publico ?? '',
+      avatar_url: u.avatar_url ?? null,
+      curso: u.curso ?? null,
+      amizade: u.amizade,
+      amizade_id: u.amizade_id,
+    }));
 }

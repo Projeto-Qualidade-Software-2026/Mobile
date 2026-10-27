@@ -51,18 +51,21 @@ describe('rotas protegidas', () => {
   test('feed pagina pelo cursor do meta ate proximo_cursor nulo', async () => {
     await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
 
-    const primeira = await api.posts.listarFeed(null, 10);
-    expect(primeira.posts).toHaveLength(10);
+    // Feed da Ana: so os posts dela e do Bruno (unico amigo aceito), 10 no total.
+    const primeira = await api.posts.listarFeed(null, 4);
+    expect(primeira.posts).toHaveLength(4);
     expect(primeira.proximoCursor).not.toBeNull();
 
-    const segunda = await api.posts.listarFeed(primeira.proximoCursor, 10);
-    const terceira = await api.posts.listarFeed(segunda.proximoCursor, 10);
+    const segunda = await api.posts.listarFeed(primeira.proximoCursor, 4);
+    const terceira = await api.posts.listarFeed(segunda.proximoCursor, 4);
+    expect(terceira.posts).toHaveLength(2);
     expect(terceira.proximoCursor).toBeNull();
 
     const todos = [...primeira.posts, ...segunda.posts, ...terceira.posts];
     expect(new Set(todos.map((p) => p.id)).size).toBe(todos.length);
     const datas = todos.map((p) => p.criado_em);
     expect(datas).toEqual([...datas].sort().reverse());
+    expect(new Set(todos.map((p) => p.autor.usuario))).toEqual(new Set(['anasouza', 'brunolima']));
   });
 
   test('feed chama GET /feed com limite 20 por padrao e sem cursor na primeira pagina', async () => {

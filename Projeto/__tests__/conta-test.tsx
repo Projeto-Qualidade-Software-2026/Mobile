@@ -1,8 +1,9 @@
 import { fireEvent, renderRouter, screen, waitFor } from 'expo-router/testing-library';
+import { Alert } from 'react-native';
 
 import { api } from '@/api';
 import { definirTransporte } from '@/api/cliente';
-import { SENHA_MOCK } from '@/api/mock/dados';
+import { amizades, SENHA_MOCK } from '@/api/mock/dados';
 import { configurarMock, transporteMock } from '@/api/mock/transporte-mock';
 
 // Telas ligadas as rotas reais do back: cadastro (POST /register), perfil (GET/PUT /perfil)
@@ -88,7 +89,7 @@ describe('perfil', () => {
     // O nome aparece no cabecalho do perfil e nos posts dele.
     expect(screen.getAllByText('Bruno Lima').length).toBeGreaterThan(0);
     expect(screen.getByText('@brunolima')).toBeOnTheScreen();
-    expect(screen.getByText('1 amigo · seu ID: 2')).toBeOnTheScreen();
+    expect(screen.getAllByText('1 amigo').length).toBeGreaterThan(0);
     expect(screen.getByText(/Ana Souza @anasouza/)).toBeOnTheScreen();
   });
 
@@ -122,24 +123,65 @@ describe('perfil', () => {
     expect(screen.queryByText('Nao salvar')).toBeNull();
   });
 
-  test('envia solicitacao de amizade pelo ID e trata os erros do back', async () => {
+  test('o perfil nao tem campo de ID nem botao de busca: novos amigos se acham pela aba Explorar', async () => {
     await abrirApp();
     await entrarEAbrirPerfil('bruno@teste.com');
-    const campo = screen.getByPlaceholderText('ID do usuario');
 
-    await fireEvent.changeText(campo, 'abc');
-    await fireEvent.press(screen.getByRole('button', { name: 'Adicionar' }));
-    expect(screen.getByText('Informe o ID numerico do usuario.')).toBeOnTheScreen();
+    expect(screen.queryByPlaceholderText('ID do usuario')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Buscar pessoas pelo @' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Buscar pessoas' }));
+    await fireEvent.changeText(await screen.findByLabelText('Buscar pessoas pelo @ ou nome'), '@carla');
 
-    await fireEvent.changeText(campo, '2');
-    await fireEvent.press(screen.getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() =>
-      expect(screen.getByText('Você não pode enviar uma solicitação para si mesmo.')).toBeOnTheScreen(),
-    );
+    // A Carla nao tem relacao com o Bruno: o resultado mostra "Adicionar amigo".
+    await waitFor(() => expect(screen.getByLabelText('Ver perfil de Carla Mendes')).toBeOnTheScreen());
+    await fireEvent.press(screen.getByRole('button', { name: 'Adicionar amigo' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Cancelar' })).toBeOnTheScreen());
 
-    await fireEvent.changeText(campo, '3');
-    await fireEvent.press(screen.getByRole('button', { name: 'Adicionar' }));
-    await waitFor(() => expect(screen.getByText('Solicitacao enviada.')).toBeOnTheScreen());
+    // Devolve o estado: o mock guarda as amizades entre os testes.
+    const [enviada] = await api.amizades.solicitacoesEnviadas();
+    await api.amizades.remover(enviada.id);
+  });
+
+  test('recusa a solicitacao recebida', async () => {
+    await abrirApp();
+    await entrarEAbrirPerfil('ana@teste.com');
+    await waitFor(() => expect(screen.getByText('Solicitacoes recebidas')).toBeOnTheScreen());
+    const [recebida] = await api.amizades.solicitacoesRecebidas();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Recusar Carla Mendes' }));
+
+    await waitFor(() => expect(screen.getByText('Solicitacao recusada.')).toBeOnTheScreen());
+    expect(screen.queryByText('Solicitacoes recebidas')).toBeNull();
+    // Devolve a solicitacao para os outros testes (o mock guarda estado).
+    amizades.push(recebida);
+  });
+
+  test('cancela a solicitacao enviada', async () => {
+    await abrirApp();
+    await entrarEAbrirPerfil('ana@teste.com');
+    await waitFor(() => expect(screen.getByText('Solicitacoes enviadas')).toBeOnTheScreen());
+    const [enviada] = await api.amizades.solicitacoesEnviadas();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Cancelar solicitacao para Diego Rocha' }));
+
+    await waitFor(() => expect(screen.getByText('Solicitacao cancelada.')).toBeOnTheScreen());
+    expect(screen.queryByText('Solicitacoes enviadas')).toBeNull();
+    amizades.push(enviada);
+  });
+
+  test('desfaz a amizade depois de confirmar', async () => {
+    // O alerta de confirmacao responde "Desfazer".
+    jest.spyOn(Alert, 'alert').mockImplementation((_titulo, _texto, botoes) => botoes?.[1]?.onPress?.());
+    await abrirApp();
+    await entrarEAbrirPerfil('bruno@teste.com');
+    const [amizade] = await api.amizades.listar();
+
+    await fireEvent.press(screen.getByRole('button', { name: 'Desfazer amizade com Ana Souza' }));
+
+    await waitFor(() => expect(screen.getByText('Amizade desfeita.')).toBeOnTheScreen());
+    expect(screen.getByText('Nenhum amigo ainda.')).toBeOnTheScreen();
+    amizades.push(amizade);
+    jest.restoreAllMocks();
   });
 
   test('aceita a solicitacao recebida e o solicitante vira amigo', async () => {

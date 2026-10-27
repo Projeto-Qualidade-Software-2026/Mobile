@@ -1,7 +1,7 @@
 import { requisitar } from './cliente';
 import type { Amizade, Usuario, UsuarioAmizade } from './tipos';
 
-// O back ainda nao tem busca de usuarios: a solicitacao vai pelo id numerico.
+// O destinatario se acha pela busca (api.usuarios.buscar) ou pelo perfil dele.
 export async function enviarSolicitacao(destinatarioId: number): Promise<Amizade> {
   const { amizade } = await requisitar<{ amizade: Amizade }>({
     metodo: 'POST',
@@ -17,6 +17,25 @@ export async function aceitar(amizadeId: number): Promise<Amizade> {
     caminho: `/amizades/${amizadeId}/aceitar`,
   });
   return amizade;
+}
+
+// Quem recebeu recusa: a solicitacao some e pode ser enviada de novo no futuro.
+export async function recusar(amizadeId: number): Promise<void> {
+  await requisitar<{ mensagem: string }>({ metodo: 'POST', caminho: `/amizades/${amizadeId}/recusar` });
+}
+
+// Quem enviou cancela a solicitacao pendente; qualquer um dos dois desfaz a amizade aceita.
+export async function remover(amizadeId: number): Promise<void> {
+  await requisitar<{ mensagem: string }>({ metodo: 'DELETE', caminho: `/amizades/${amizadeId}` });
+}
+
+// Solicitacoes pendentes que o usuario enviou (com o destinatario carregado).
+export async function solicitacoesEnviadas(): Promise<Amizade[]> {
+  const { solicitacoes } = await requisitar<{ solicitacoes: Amizade[] }>({
+    metodo: 'GET',
+    caminho: '/amizades/enviadas',
+  });
+  return solicitacoes;
 }
 
 // Solicitacoes pendentes que o usuario recebeu (com o solicitante carregado).

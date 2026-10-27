@@ -1,3 +1,4 @@
+import { useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -67,9 +68,12 @@ export default function Feed() {
       });
   }, []);
 
-  useEffect(() => {
-    carregarInicio();
-  }, [carregarInicio]);
+  // Recarrega sempre que a aba volta a aparecer (sem spinner: a lista atual fica na tela).
+  useFocusEffect(
+    useCallback(() => {
+      carregarInicio();
+    }, [carregarInicio]),
+  );
 
   // Post aprovado na composicao entra no topo sem recarregar o feed.
   useEffect(

@@ -3,14 +3,16 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import type { Post } from '@/api';
+import { mensagemDeErro, type Post } from '@/api';
 import { Avatar } from '@/components/Avatar';
 import { Comentarios } from '@/components/Comentarios';
 import { MidiaPostTelaCheia } from '@/components/MidiaPostTelaCheia';
 import { SeloCurso } from '@/components/SeloCurso';
 import { CapaVideo } from '@/components/Video';
 import { formatarContagem, tempoRelativo } from '@/lib/formatacao';
-import { lembrarPost } from '@/lib/postsSincronizados';
+import { confirmar } from '@/lib/confirmar';
+import { apagarPost, lembrarPost } from '@/lib/postsSincronizados';
+import { useSessao } from '@/sessao/SessaoProvider';
 import { useEstilos, useTema } from '@/aparencia/TemaProvider';
 import type { Cores } from '@/tema';
 
@@ -29,8 +31,30 @@ export function CardPost({ post, onCurtir, onComentado, abrirAutor = true }: Pro
   const styles = useEstilos(criarEstilos);
   const [comentariosAbertos, setComentariosAbertos] = useState(false);
   const [fotoAberta, setFotoAberta] = useState(false);
+  const [apagando, setApagando] = useState(false);
+  const [erroAoApagar, setErroAoApagar] = useState<string | null>(null);
+  const { usuario } = useSessao();
+  const meu = usuario?.id === post.autor.id;
   const curtidas = formatarContagem(post.curtidas);
   const comentarios = formatarContagem(post.comentarios);
+
+  // So o autor apaga; o post sai do feed, do perfil e de onde mais estiver aberto.
+  async function apagar() {
+    const sim = await confirmar(
+      'Apagar publicacao?',
+      'Ela sai do seu perfil e do feed dos seus amigos, com as curtidas e os comentarios.',
+      'Apagar',
+    );
+    if (!sim) return;
+    setApagando(true);
+    setErroAoApagar(null);
+    try {
+      await apagarPost(post.id);
+    } catch (e) {
+      setErroAoApagar(mensagemDeErro(e));
+      setApagando(false);
+    }
+  }
 
   const abrirPerfilDoAutor = () => router.push(`/usuario/${post.autor.usuario}`);
   const abrirPost = () => {
@@ -68,7 +92,18 @@ export function CardPost({ post, onCurtir, onComentado, abrirAutor = true }: Pro
             </Text>
           </Pressable>
           {post.autor.curso ? <SeloCurso curso={post.autor.curso} /> : null}
+          {meu ? (
+            <Pressable
+              onPress={apagar}
+              disabled={apagando}
+              hitSlop={8}
+              accessibilityRole="button"
+              accessibilityLabel="Apagar publicacao">
+              <Ionicons name="trash-outline" size={18} color={cores.textoSecundario} />
+            </Pressable>
+          ) : null}
         </View>
+        {erroAoApagar ? <Text style={styles.erro}>{erroAoApagar}</Text> : null}
 
         {/* O texto tambem e um link proprio, para o leitor de tela conseguir abrir o post. */}
         <Pressable onPress={abrirPost} accessibilityRole="link" accessibilityHint="Abre o post">
@@ -189,4 +224,5 @@ const criarEstilos = (cores: Cores) =>
     contagem: { fontSize: 14, color: cores.textoSecundario },
     contagemCurtida: { color: cores.curtida },
     contagemAtiva: { color: cores.destaque },
+    erro: { fontSize: 13, color: cores.erro },
   });

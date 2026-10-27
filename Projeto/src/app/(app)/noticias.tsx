@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useFocusEffect } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ApiErro, api, CODIGOS_CLIENTE, mensagemDeErro, type Noticia } from '@/api';
@@ -75,9 +76,12 @@ export default function Noticias() {
       });
   }, []);
 
-  useEffect(() => {
-    carregarInicio();
-  }, [carregarInicio]);
+  // Recarrega sempre que a aba volta a aparecer.
+  useFocusEffect(
+    useCallback(() => {
+      carregarInicio();
+    }, [carregarInicio]),
+  );
 
   async function carregarMais() {
     // cursor nulo = fim da lista.

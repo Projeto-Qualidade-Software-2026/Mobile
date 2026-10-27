@@ -100,13 +100,14 @@ describe('tela de perfil', () => {
     await fireEvent.press(screen.getAllByLabelText('Ver perfil de Bruno Lima')[0]);
 
     await waitFor(() => expect(screen.getByText('@brunolima')).toBeOnTheScreen());
-    expect(screen.getByRole('button', { name: 'Amigos' })).toBeOnTheScreen();
+    expect(screen.getByLabelText('Amigos')).toBeOnTheScreen();
+    expect(screen.getByRole('button', { name: 'Desfazer' })).toBeOnTheScreen();
   });
 
   test.each<[string, string]>([
     ['anasouza', 'Editar perfil'],
-    ['carlamendes', 'Aceitar solicitacao'],
-    ['diegorocha', 'Solicitacao enviada'],
+    ['carlamendes', 'Aceitar'],
+    ['diegorocha', 'Cancelar'],
     ['elisaprado', 'Adicionar amigo'],
   ])('botao decidido pela amizade: @%s mostra "%s"', async (usuario, rotulo) => {
     await entrar();
@@ -114,7 +115,7 @@ describe('tela de perfil', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: rotulo })).toBeOnTheScreen());
   });
 
-  test('mostra nome, @, curso, ano, bio, seguindo/seguidores e "Publicacoes (n)"', async () => {
+  test('mostra nome, @, curso, ano, bio, amigos e "Publicacoes (n)"', async () => {
     await entrar();
     const perfil = await api.usuarios.buscarPerfil('anasouza');
     await abrirPerfil('anasouza');
@@ -125,8 +126,9 @@ describe('tela de perfil', () => {
     expect(screen.getAllByLabelText('Curso: Direito').length).toBeGreaterThan(1);
     expect(screen.getByText('4o Ano')).toBeOnTheScreen();
     expect(screen.getByText('Designer e fotografa nas horas vagas.')).toBeOnTheScreen();
-    expect(screen.getByText('180 seguindo')).toBeOnTheScreen();
-    expect(screen.getByText('3,2 mil seguidores')).toBeOnTheScreen();
+    // O back tem amizades, nao seguidores: a Ana tem 1 amigo aceito (Bruno).
+    expect(screen.getByText('1 amigo')).toBeOnTheScreen();
+    expect(screen.getByText(`${perfil.total_postagens} publicacoes`)).toBeOnTheScreen();
     expect(screen.getByText(`Publicacoes (${perfil.total_postagens})`)).toBeOnTheScreen();
   });
 

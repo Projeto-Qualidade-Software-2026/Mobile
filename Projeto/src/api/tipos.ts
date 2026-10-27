@@ -81,6 +81,8 @@ export interface UsuarioAmizade {
   id: number;
   name: string;
   identificador_publico: string | null;
+  curso?: string | null;
+  avatar_url?: string | null;
 }
 
 export interface Amizade {
@@ -114,6 +116,8 @@ export interface NovaPostagem {
 // proximo_cursor nulo = fim da lista. O cursor e opaco: o cliente so devolve o que recebeu.
 export interface MetaPaginacao {
   proximo_cursor: string | null;
+  // Publicacoes de quem nao e amigo: o back responde 403 e a tela mostra "so para amigos".
+  restrito?: boolean;
 }
 
 export interface AutorPost {
@@ -165,8 +169,22 @@ export interface PerfilUsuario {
   // Ano ou periodo, como texto livre: "4o Ano", "Professor".
   ano: string | null;
   bio: string;
+  // Amizades aceitas (total_amigos no back). E o numero mostrado no perfil.
+  amigos: number;
+  // Do prototipo; o back nao tem seguidores, so amizades (vem 0 com o back real).
   seguidores: number;
   seguindo: number;
+}
+
+// Resultado da busca pelo @ (GET /usuarios?busca=), ja com a relacao de amizade.
+export interface ResultadoBusca {
+  id: number;
+  nome: string;
+  usuario: string;
+  avatar_url: string | null;
+  curso: string | null;
+  amizade: RelacaoAmizade;
+  amizade_id: number | null;
 }
 
 // Corpo de PUT /usuarios/me (Editar perfil): os campos do prototipo que o back nao

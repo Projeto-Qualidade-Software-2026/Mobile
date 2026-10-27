@@ -68,8 +68,23 @@ function publico({ id, nome, identificador_publico, email }: Usuario): Usuario {
   return { id, nome, identificador_publico, email };
 }
 
+// Usuario como o back manda nas relacoes (amizades, busca): "name", curso e foto, sem e-mail.
 function resumo(u: UsuarioMock | undefined) {
-  return u ? { id: u.id, name: u.nome, identificador_publico: u.identificador_publico } : undefined;
+  return u
+    ? { id: u.id, name: u.nome, identificador_publico: u.identificador_publico, curso: u.curso, avatar_url: u.avatarUrl }
+    : undefined;
+}
+
+// Amigos aceitos (nas duas direcoes), como Amizade::idsDosAmigos no back.
+function amigosDe(id: number): number[] {
+  return amizades
+    .filter((a) => a.status === 'aceita' && (a.solicitante_id === id || a.destinatario_id === id))
+    .map((a) => (a.solicitante_id === id ? a.destinatario_id : a.solicitante_id));
+}
+
+// Mesma regra do feed do back: so o proprio usuario e os amigos aceitos.
+function podeVer(vendo: number, dono: number): boolean {
+  return vendo === dono || amigosDe(vendo).includes(dono);
 }
 
 // ---------- Envelope das rotas simuladas ----------
@@ -153,6 +168,7 @@ function perfilVisto(usuario: UsuarioMock, vendo: number): PerfilUsuario {
     curso: usuario.curso,
     ano: usuario.ano,
     bio: usuario.bio,
+    amigos: amigosDe(usuario.id).length,
     seguidores: usuario.seguidores,
     seguindo: usuario.seguindo,
   };
@@ -458,6 +474,69 @@ const rotas: Rota[] = [
           .map((a) => ({ ...a, solicitante: resumo(usuarioPorId(a.solicitante_id)) })),
       }),
   },
+  {
+    metodo: 'GET',
+    caminho: '/amizades/enviadas',
+    tratar: ({ usuarioId }) =>
+      json({
+        solicitacoes: amizades
+          .filter((a) => a.solicitante_id === usuarioId && a.status === 'pendente')
+          .map((a) => ({ ...a, destinatario: resumo(usuarioPorId(a.destinatario_id)) })),
+      }),
+  },
+  {
+    metodo: 'POST',
+    caminho: '/amizades/:id/recusar',
+    tratar: ({ params, usuarioId }) => {
+      const indice = amizades.findIndex(
+        (a) =>
+          a.id === Number(params.id) && a.destinatario_id === usuarioId && a.status === 'pendente',
+      );
+      if (indice < 0) return mensagem(404, 'Solicitação não encontrada ou não pode ser recusada.');
+      amizades.splice(indice, 1);
+      return mensagem(200, 'Solicitação de amizade recusada.');
+    },
+  },
+  // Quem enviou cancela a pendente; qualquer um dos dois desfaz a aceita.
+  {
+    metodo: 'DELETE',
+    caminho: '/amizades/:id',
+    tratar: ({ params, usuarioId }) => {
+      const indice = amizades.findIndex(
+        (a) =>
+          a.id === Number(params.id) &&
+          (a.solicitante_id === usuarioId || a.destinatario_id === usuarioId),
+      );
+      if (indice < 0) return mensagem(404, 'Amizade ou solicitação não encontrada.');
+      const amizade = amizades[indice];
+      if (amizade.status === 'pendente' && amizade.solicitante_id !== usuarioId) {
+        return mensagem(403, 'Só quem enviou a solicitação pode cancelá-la. Para não aceitar, recuse.');
+      }
+      amizades.splice(indice, 1);
+      return mensagem(200, amizade.status === 'aceita' ? 'Amizade desfeita.' : 'Solicitação de amizade cancelada.');
+    },
+  },
+  // ---------- Busca de usuarios (UsuarioController::buscar) ----------
+  {
+    metodo: 'GET',
+    caminho: '/usuarios',
+    tratar: ({ query, usuarioId }) => {
+      const termo = String(query.busca ?? '').trim().replace(/^@+/, '').toLowerCase();
+      if (!termo) return validacao({ busca: ['Informe o @ ou o nome para buscar.'] });
+      const ordem = (u: UsuarioMock) => {
+        const handle = u.identificador_publico.toLowerCase();
+        return handle === termo ? 0 : handle.startsWith(termo) ? 1 : 2;
+      };
+      const achados = usuarios
+        .filter((u) => `${u.identificador_publico} ${u.nome}`.toLowerCase().includes(termo))
+        .sort((a, b) => ordem(a) - ordem(b) || a.identificador_publico.localeCompare(b.identificador_publico));
+      return json({
+        data: achados.map((u) => ({ ...resumo(u), ...amizadeEntre(usuarioId, u.id) })),
+        current_page: 1,
+        last_page: 1,
+      });
+    },
+  },
   // ---------- Perfil do prototipo (PENDENTE no back: so existe aqui) ----------
   {
     metodo: 'GET',
@@ -497,13 +576,15 @@ const rotas: Rota[] = [
   {
     metodo: 'GET',
     caminho: '/usuarios/:usuario/postagens',
-    tratar: ({ params, query }) =>
-      comUsuario(params.usuario, (usuario) =>
-        paginarPosts(
+    tratar: ({ params, query, usuarioId }) =>
+      comUsuario(params.usuario, (usuario) => {
+        // Como o back (403 para quem nao e amigo): lista vazia marcada como restrita.
+        if (!podeVer(usuarioId, usuario.id)) return ok([], { proximo_cursor: null, restrito: true });
+        return paginarPosts(
           posts.filter((p) => p.autor.id === usuario.id),
           query,
-        ),
-      ),
+        );
+      }),
   },
   {
     metodo: 'GET',
@@ -527,7 +608,12 @@ const rotas: Rota[] = [
   {
     metodo: 'GET',
     caminho: '/feed',
-    tratar: ({ query }) => paginarPosts(posts, query),
+    // Como o back: so posts proprios e de amigos aceitos, mais recentes primeiro.
+    tratar: ({ query, usuarioId }) =>
+      paginarPosts(
+        posts.filter((p) => podeVer(usuarioId, p.autor.id)),
+        query,
+      ),
   },
   {
     metodo: 'POST',
@@ -655,12 +741,37 @@ const rotas: Rota[] = [
     metodo: 'GET',
     caminho: '/conversas',
     tratar: ({ usuarioId }) => {
+      // Conversa aberta pelo perfil, mas ainda sem mensagens, nao aparece na lista (como no back).
       const lista = minhasConversas(usuarioId)
+        .filter((c) => c.mensagens.length > 0)
         .map((c) => conversaVista(c, usuarioId))
         .sort((a, b) =>
           (b.ultima_mensagem?.criado_em ?? '').localeCompare(a.ultima_mensagem?.criado_em ?? ''),
         );
       return ok(lista);
+    },
+  },
+  // Comeca (ou retoma) a conversa com um amigo; sem mensagens, ela so existe para o perfil abrir.
+  {
+    metodo: 'GET',
+    caminho: '/conversas/com/:id',
+    tratar: ({ params, usuarioId }) => {
+      const outro = usuarioPorId(Number(params.id));
+      if (!outro) return erro(404, 'conversa_nao_encontrada', 'Usuario nao encontrado.');
+      if (outro.id === usuarioId || !amigosDe(usuarioId).includes(outro.id)) {
+        return erro(403, 'acesso_negado', 'Voce so pode enviar mensagens para seus amigos.');
+      }
+      let conversa = minhasConversas(usuarioId).find((c) => c.participantes.includes(outro.id));
+      if (!conversa) {
+        conversa = {
+          id: Math.max(0, ...conversas.map((c) => c.id)) + 1,
+          participantes: [usuarioId, outro.id],
+          mensagens: [],
+          lidaAte: {},
+        };
+        conversas.push(conversa);
+      }
+      return ok(conversaVista(conversa, usuarioId));
     },
   },
   // Antes de /conversas/:id: "nao-lidas" nao e um id.
@@ -738,6 +849,22 @@ const rotas: Rota[] = [
     metodo: 'GET',
     caminho: '/postagens/:id',
     tratar: ({ params }) => comPost(params.id, (post) => ok(post)),
+  },
+  // So o autor apaga; os comentarios e as notificacoes do post saem junto.
+  {
+    metodo: 'DELETE',
+    caminho: '/postagens/:id',
+    tratar: ({ params, usuarioId }) =>
+      comPost(params.id, (post) => {
+        if (post.autor.id !== usuarioId) {
+          return erro(403, 'acesso_negado', 'Voce so pode apagar as suas publicacoes.');
+        }
+        posts.splice(posts.indexOf(post), 1);
+        for (let i = notificacoes.length - 1; i >= 0; i--) {
+          if (notificacoes[i].post_id === post.id) notificacoes.splice(i, 1);
+        }
+        return ok({ apagado: true });
+      }),
   },
   // O mock guarda a curtida direto no post (como se so houvesse o usuario logado).
   // Repetir PUT ou DELETE nao muda nada: idempotente como no contrato.
