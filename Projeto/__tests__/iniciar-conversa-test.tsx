@@ -195,3 +195,66 @@ describe('atualiza ao voltar para a tela (useFocusEffect)', () => {
     await waitFor(() => expect(pedidos('/usuarios/brunolima')).toBeGreaterThan(perfilAntes));
   });
 });
+
+describe('aba Mensagens lista os amigos sem conversa', () => {
+  // Diego conversa so com a Ana; vira amigo da Elisa (que nao fala com ninguem) antes dos testes.
+  beforeEach(async () => {
+    await entrarComo('diego@teste.com');
+    if ((await api.amizades.listar()).length === 0) {
+      const solicitacao = await api.amizades.enviarSolicitacao(5);
+      await entrarComo('elisa@teste.com');
+      await api.amizades.aceitar(solicitacao.id);
+    }
+    await api.auth.sair();
+  });
+
+  async function abrirMensagensComoDiego() {
+    const app = renderRouter('./src/app');
+    await app;
+    await waitFor(() => expect(screen.getByPlaceholderText('E-mail ou usuario')).toBeOnTheScreen());
+    await fireEvent.changeText(screen.getByPlaceholderText('E-mail ou usuario'), 'diego@teste.com');
+    await fireEvent.changeText(screen.getByPlaceholderText('Senha'), SENHA_MOCK);
+    await fireEvent.press(screen.getByRole('button', { name: 'Entrar' }));
+    await waitFor(() => expect(screen.getByLabelText(/^Mensagens/)).toBeOnTheScreen());
+    await fireEvent.press(screen.getByLabelText(/^Mensagens/));
+    await waitFor(() => expect(screen.getByTestId('conversas')).toBeOnTheScreen());
+    return { getPathname: app.getPathname };
+  }
+
+  test('mostra o amigo abaixo das conversas e abre a conversa ao tocar', async () => {
+    const app = await abrirMensagensComoDiego();
+
+    await waitFor(() => expect(screen.getByText('Iniciar uma conversa')).toBeOnTheScreen());
+    expect(screen.getByLabelText(/^Conversa com Ana Souza/)).toBeOnTheScreen();
+    // Quem ja tem conversa nao se repete entre os amigos.
+    expect(screen.queryByLabelText('Enviar mensagem para Ana Souza')).toBeNull();
+    expect(screen.getByText('@elisaprado · Docente')).toBeOnTheScreen();
+
+    await fireEvent.press(screen.getByLabelText('Enviar mensagem para Elisa Prado'));
+
+    await waitFor(() => expect(app.getPathname()).toMatch(/^\/conversa\/\d+$/));
+    expect(chamadas.some((c) => c.caminho === '/conversas/com/5')).toBe(true);
+  });
+
+  test('se nao der para abrir, a faixa explica e a lista continua', async () => {
+    const app = await abrirMensagensComoDiego();
+    await waitFor(() => expect(screen.getByLabelText('Enviar mensagem para Elisa Prado')).toBeOnTheScreen());
+    interceptar = (r) => (r.caminho === '/conversas/com/5'
+      ? { status: 403, corpo: { erro: { codigo: 'acesso_negado', mensagem: 'Voce so pode enviar mensagens para seus amigos.' } } }
+      : null);
+
+    await fireEvent.press(screen.getByLabelText('Enviar mensagem para Elisa Prado'));
+
+    await waitFor(() => expect(screen.getByText('Voce so pode enviar mensagens para seus amigos.')).toBeOnTheScreen());
+    expect(app.getPathname()).toBe('/mensagens');
+    expect(screen.getByLabelText('Enviar mensagem para Elisa Prado')).toBeOnTheScreen();
+  });
+
+  test('se a lista de amigos falhar, as conversas continuam aparecendo', async () => {
+    interceptar = (r) => (r.caminho === '/amizades' ? { status: 500, corpo: { mensagem: 'Erro' } } : null);
+    await abrirMensagensComoDiego();
+
+    await waitFor(() => expect(screen.getByLabelText(/^Conversa com Ana Souza/)).toBeOnTheScreen());
+    expect(screen.queryByText('Iniciar uma conversa')).toBeNull();
+  });
+});
