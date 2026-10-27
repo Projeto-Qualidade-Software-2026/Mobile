@@ -1,5 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router, useLocalSearchParams } from 'expo-router';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ActivityIndicator,
@@ -79,9 +79,8 @@ export default function PostAberto() {
     };
   }, [postId]);
 
-  useEffect(() => {
-    if (!postLembrado(postId)) return buscar();
-  }, [postId, buscar]);
+  // Busca ao abrir e de novo ao voltar para o post (curtidas e comentarios novos).
+  useFocusEffect(buscar);
 
   // Curtida ou comentario feitos aqui (ou em outra tela) mantem este post em dia.
   useEffect(

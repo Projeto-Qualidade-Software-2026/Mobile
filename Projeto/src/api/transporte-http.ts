@@ -1,6 +1,9 @@
 import type { Query, Transporte } from './transporte';
 
 const TIMEOUT_MS = 15_000;
+// Foto e video sobem em multipart (ate 50 MB) e a maquina do back pode estar ligando:
+// 15 s derrubava o envio de quem esta no 4G.
+const TIMEOUT_UPLOAD_MS = 120_000;
 
 function montarQuery(query?: Query): string {
   if (!query) return '';
@@ -22,7 +25,7 @@ export function criarTransporteHttp(baseUrl: string): Transporte {
     if (token) headers.Authorization = `Bearer ${token}`;
 
     const controle = new AbortController();
-    const timeout = setTimeout(() => controle.abort(), TIMEOUT_MS);
+    const timeout = setTimeout(() => controle.abort(), ehFormulario ? TIMEOUT_UPLOAD_MS : TIMEOUT_MS);
     try {
       const resposta = await fetch(`${raiz}${caminho}${montarQuery(query)}`, {
         method: metodo,

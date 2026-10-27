@@ -33,18 +33,27 @@ const comentario = {
 };
 
 const chamadas: Requisicao[] = [];
+// Estado do "servidor": o feed recarrega ao voltar para a aba e precisa ver curtidas e comentarios.
+const servidor = { curtidas: 3201, curtido: false, comentarios: 1 };
 
 beforeEach(async () => {
   configurarMock({ atrasoMs: 0, taxaFalha: 0 });
   chamadas.length = 0;
+  Object.assign(servidor, { curtidas: 3201, curtido: false, comentarios: 1 });
   // Feed com um post so; curtida e comentarios respondem como o servidor.
   definirTransporte(async (requisicao) => {
     chamadas.push(requisicao);
     const { caminho, metodo } = requisicao;
     if (caminho === '/feed') {
-      return { status: 200, corpo: { dados: [post], meta: { proximo_cursor: null } } };
+      const atual = { ...post, curtidas: servidor.curtidas, curtido_por_mim: servidor.curtido, comentarios: servidor.comentarios };
+      return { status: 200, corpo: { dados: [atual], meta: { proximo_cursor: null } } };
+    }
+    if (caminho === '/postagens/88' && metodo === 'GET') {
+      const atual = { ...post, curtidas: servidor.curtidas, curtido_por_mim: servidor.curtido, comentarios: servidor.comentarios };
+      return { status: 200, corpo: { dados: atual } };
     }
     if (caminho === '/postagens/88/curtida') {
+      Object.assign(servidor, { curtidas: 3202, curtido: true });
       return { status: 200, corpo: { dados: { curtidas: 3202, curtido_por_mim: true } } };
     }
     if (caminho === '/postagens/88/comentarios' && metodo === 'GET') {
@@ -52,6 +61,7 @@ beforeEach(async () => {
     }
     if (caminho === '/postagens/88/comentarios' && metodo === 'POST') {
       const novo = { ...comentario, id: 402, conteudo: 'Respondendo no post aberto' };
+      servidor.comentarios += 1;
       return { status: 201, corpo: { dados: novo } };
     }
     return transporteMock(requisicao);

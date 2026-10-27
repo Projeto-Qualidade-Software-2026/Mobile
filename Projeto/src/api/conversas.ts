@@ -31,6 +31,17 @@ export async function buscar(id: number): Promise<Conversa> {
   return dados;
 }
 
+// Conversa com um amigo, para comecar uma nova (ainda sem mensagens) ou voltar a que ja
+// existe. So entre amigos (403 acesso_negado para os outros). O id devolvido e o da rota
+// /conversa/<id> do app.
+export async function abrirCom(usuarioId: number): Promise<Conversa> {
+  const { dados } = await requisitar<RespostaSucesso<Conversa>>(
+    { metodo: 'GET', caminho: `/conversas/com/${usuarioId}`, simulada: true },
+    ehEnvelope,
+  );
+  return dados;
+}
+
 // Total de mensagens nao lidas, para o contador da aba Mensagens.
 export async function contarNaoLidas(): Promise<number> {
   const { dados } = await requisitar<RespostaSucesso<{ total: number }>>(

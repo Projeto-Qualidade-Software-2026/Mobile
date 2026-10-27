@@ -123,12 +123,13 @@ describe('perfil', () => {
     expect(screen.queryByText('Nao salvar')).toBeNull();
   });
 
-  test('o perfil nao tem mais o campo de ID: novos amigos se acham pela busca', async () => {
+  test('o perfil nao tem campo de ID nem botao de busca: novos amigos se acham pela aba Explorar', async () => {
     await abrirApp();
     await entrarEAbrirPerfil('bruno@teste.com');
 
     expect(screen.queryByPlaceholderText('ID do usuario')).toBeNull();
-    await fireEvent.press(screen.getByRole('button', { name: 'Buscar pessoas pelo @' }));
+    expect(screen.queryByRole('button', { name: 'Buscar pessoas pelo @' })).toBeNull();
+    await fireEvent.press(screen.getByRole('button', { name: 'Buscar pessoas' }));
     await fireEvent.changeText(await screen.findByLabelText('Buscar pessoas pelo @ ou nome'), '@carla');
 
     // A Carla nao tem relacao com o Bruno: o resultado mostra "Adicionar amigo".

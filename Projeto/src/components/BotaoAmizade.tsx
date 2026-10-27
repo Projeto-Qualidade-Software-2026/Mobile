@@ -1,4 +1,5 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
+import { router } from 'expo-router';
 import type { ComponentProps } from 'react';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -43,6 +44,14 @@ export function BotaoAmizade({ amizade, amizadeId, usuarioId, nome, onMudou }: P
     }
   }
 
+  // Abre a conversa com o amigo; se ainda nao falaram, ela abre vazia, pronta para o "oi".
+  async function conversar() {
+    await executar(async () => {
+      const conversa = await api.conversas.abrirCom(usuarioId);
+      router.push(`/conversa/${conversa.id}`);
+    });
+  }
+
   async function desfazer() {
     const sim = await confirmar(
       `Desfazer amizade com ${nome}?`,
@@ -71,6 +80,7 @@ export function BotaoAmizade({ amizade, amizadeId, usuarioId, nome, onMudou }: P
           </>
         ) : (
           <>
+            <Botao rotulo="Mensagem" icone="chatbubble-outline" destaque desabilitado={ocupado} onPress={conversar} />
             <Botao rotulo="Amigos" icone="people-outline" informativo />
             <Botao rotulo="Desfazer" perigo desabilitado={ocupado} onPress={desfazer} />
           </>

@@ -139,6 +139,15 @@ const ehLocal = (url: string) => !/^https?:\/\//.test(url);
 type Chamar = (metodo: Requisicao['metodo'], caminho: string, corpo?: unknown) => Promise<RespostaBruta>;
 type Tratar = (params: Record<string, string>, requisicao: Requisicao, chamar: Chamar) => Promise<RespostaBruta>;
 
+// Conversa com o usuario {id}: o back devolve o participante e as mensagens (vazias se nunca falaram).
+const conversaDoUsuario: Tratar = async ({ id }, _r, chamar) => {
+  const resposta = await chamar('GET', `/conversas/${id}?page=1`);
+  if (!deuCerto(resposta)) return falha(resposta, 'conversa_nao_encontrada');
+  const { participante, mensagens } = resposta.corpo as { participante: UsuarioBack; mensagens: Pagina<MensagemBack> };
+  const ultima = mensagens.data[0] ? mensagem(mensagens.data[0], participante.id) : null;
+  return ok({ id: participante.id, participante: autor(participante), ultima_mensagem: ultima && { conteudo: ultima.conteudo, midia: ultima.midia, criado_em: ultima.criado_em, de_mim: ultima.de_mim }, nao_lidas: 0 } satisfies Conversa);
+};
+
 const rotas: [Requisicao['metodo'], string, Tratar][] = [
   // ---------- Publicacoes ----------
   ['GET', '/feed', async (_p, r, chamar) => {
@@ -242,13 +251,9 @@ const rotas: [Requisicao['metodo'], string, Tratar][] = [
     const lista = (resposta.corpo as { conversas: { nao_lidas: number }[] }).conversas;
     return ok({ total: lista.reduce((total, c) => total + c.nao_lidas, 0) });
   }],
-  ['GET', '/conversas/:id', async ({ id }, _r, chamar) => {
-    const resposta = await chamar('GET', `/conversas/${id}?page=1`);
-    if (!deuCerto(resposta)) return falha(resposta, 'conversa_nao_encontrada');
-    const { participante, mensagens } = resposta.corpo as { participante: UsuarioBack; mensagens: Pagina<MensagemBack> };
-    const ultima = mensagens.data[0] ? mensagem(mensagens.data[0], participante.id) : null;
-    return ok({ id: participante.id, participante: autor(participante), ultima_mensagem: ultima && { conteudo: ultima.conteudo, midia: ultima.midia, criado_em: ultima.criado_em, de_mim: ultima.de_mim }, nao_lidas: 0 } satisfies Conversa);
-  }],
+  ['GET', '/conversas/:id', conversaDoUsuario],
+  // No back a conversa e o outro usuario: abrir uma nova e abrir a "existente", mesmo vazia.
+  ['GET', '/conversas/com/:id', conversaDoUsuario],
   ['GET', '/conversas/:id/mensagens', async ({ id }, r, chamar) => {
     const resposta = await chamar('GET', `/conversas/${id}?page=${paginaDoCursor(r.query)}`);
     if (!deuCerto(resposta)) return falha(resposta, 'conversa_nao_encontrada');

@@ -741,12 +741,37 @@ const rotas: Rota[] = [
     metodo: 'GET',
     caminho: '/conversas',
     tratar: ({ usuarioId }) => {
+      // Conversa aberta pelo perfil, mas ainda sem mensagens, nao aparece na lista (como no back).
       const lista = minhasConversas(usuarioId)
+        .filter((c) => c.mensagens.length > 0)
         .map((c) => conversaVista(c, usuarioId))
         .sort((a, b) =>
           (b.ultima_mensagem?.criado_em ?? '').localeCompare(a.ultima_mensagem?.criado_em ?? ''),
         );
       return ok(lista);
+    },
+  },
+  // Comeca (ou retoma) a conversa com um amigo; sem mensagens, ela so existe para o perfil abrir.
+  {
+    metodo: 'GET',
+    caminho: '/conversas/com/:id',
+    tratar: ({ params, usuarioId }) => {
+      const outro = usuarioPorId(Number(params.id));
+      if (!outro) return erro(404, 'conversa_nao_encontrada', 'Usuario nao encontrado.');
+      if (outro.id === usuarioId || !amigosDe(usuarioId).includes(outro.id)) {
+        return erro(403, 'acesso_negado', 'Voce so pode enviar mensagens para seus amigos.');
+      }
+      let conversa = minhasConversas(usuarioId).find((c) => c.participantes.includes(outro.id));
+      if (!conversa) {
+        conversa = {
+          id: Math.max(0, ...conversas.map((c) => c.id)) + 1,
+          participantes: [usuarioId, outro.id],
+          mensagens: [],
+          lidaAte: {},
+        };
+        conversas.push(conversa);
+      }
+      return ok(conversaVista(conversa, usuarioId));
     },
   },
   // Antes de /conversas/:id: "nao-lidas" nao e um id.

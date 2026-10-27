@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import type { ComponentProps } from 'react';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -94,9 +94,12 @@ export default function Notificacoes() {
       });
   }, []);
 
-  useEffect(() => {
-    carregarInicio();
-  }, [carregarInicio]);
+  // Recarrega sempre que a tela aparece (ex.: ao voltar de um post ou perfil).
+  useFocusEffect(
+    useCallback(() => {
+      carregarInicio();
+    }, [carregarInicio]),
+  );
 
   async function carregarMais() {
     if (!cursor || carregandoMais || atualizando) return;

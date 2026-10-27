@@ -1,7 +1,7 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as ImagePicker from 'expo-image-picker';
-import { router, useLocalSearchParams } from 'expo-router';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { router, useFocusEffect, useLocalSearchParams } from 'expo-router';
+import { useCallback, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   FlatList,
@@ -104,9 +104,12 @@ export default function ConversaAberta() {
       });
   }, [conversaId]);
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Recarrega ao voltar para a conversa (chegaram mensagens enquanto estava em outra tela).
+  useFocusEffect(
+    useCallback(() => {
+      carregar();
+    }, [carregar]),
+  );
 
   async function carregarAntigas() {
     if (!cursor || carregandoAntigas) return;

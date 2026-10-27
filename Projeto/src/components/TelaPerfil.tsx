@@ -1,6 +1,6 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { LinearGradient } from 'expo-linear-gradient';
-import { router } from 'expo-router';
+import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { ActivityIndicator, FlatList, Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -96,9 +96,12 @@ export function TelaPerfil({ usuario: handle, extraCabecalho }: Props) {
       });
   }, [handle]);
 
-  useEffect(() => {
-    carregarInicio();
-  }, [carregarInicio]);
+  // Recarrega sempre que o perfil volta a aparecer (posts novos, amizade aceita...).
+  useFocusEffect(
+    useCallback(() => {
+      carregarInicio();
+    }, [carregarInicio]),
+  );
 
   // "Editar perfil" salvo: cabecalho e autor dos posts ja carregados mudam na hora.
   useEffect(

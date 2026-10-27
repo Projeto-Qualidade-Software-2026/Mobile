@@ -1,5 +1,5 @@
-import { router } from 'expo-router';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { router, useFocusEffect } from 'expo-router';
+import { useCallback, useState, type ReactNode } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { api, mensagemDeErro, type Amizade, type UsuarioAmizade } from '@/api';
@@ -12,7 +12,7 @@ import type { Cores } from '@/tema';
 
 // A aba Perfil e o proprio perfil (o mesmo de tocar na propria foto), no layout do
 // prototipo. Abaixo dos numeros, as amizades do back: solicitacoes recebidas (aceitar ou
-// recusar), enviadas (cancelar) e amigos (desfazer). Novos amigos se acham pela busca.
+// recusar), enviadas (cancelar) e amigos (mensagem e desfazer). Novos amigos se acham pela busca.
 // E o "Sair".
 export default function Perfil() {
   const { usuario, sair } = useSessao();
@@ -52,9 +52,12 @@ function Amizades({ onSair }: { onSair: () => void }) {
     [],
   );
 
-  useEffect(() => {
-    carregar();
-  }, [carregar]);
+  // Recarrega as amizades sempre que a aba volta a aparecer.
+  useFocusEffect(
+    useCallback(() => {
+      carregar();
+    }, [carregar]),
+  );
 
   if (!usuario) return null;
 
@@ -65,6 +68,16 @@ function Amizades({ onSair }: { onSair: () => void }) {
       await acao();
       setAviso(sucesso);
       await carregar();
+    } catch (e) {
+      setErro(mensagemDeErro(e));
+    }
+  }
+
+  async function conversar(usuarioId: number) {
+    setErro(null);
+    try {
+      const conversa = await api.conversas.abrirCom(usuarioId);
+      router.push(`/conversa/${conversa.id}`);
     } catch (e) {
       setErro(mensagemDeErro(e));
     }
@@ -131,6 +144,14 @@ function Amizades({ onSair }: { onSair: () => void }) {
           const amigo = api.amizades.amigoDe(a, usuario);
           return (
             <Linha key={a.id} pessoa={amigo}>
+              {amigo ? (
+                <BotaoLinha
+                  rotulo="Mensagem"
+                  destaque
+                  acessivel={`Enviar mensagem para ${amigo.name}`}
+                  onPress={() => conversar(amigo.id)}
+                />
+              ) : null}
               <BotaoLinha
                 rotulo="Desfazer"
                 perigo
@@ -140,14 +161,6 @@ function Amizades({ onSair }: { onSair: () => void }) {
             </Linha>
           );
         })}
-        {/* Novos amigos se acham pelo @ na busca, nao pelo id. */}
-        <Pressable
-          style={styles.botaoBusca}
-          onPress={() => router.push('/explorar')}
-          accessibilityRole="button"
-          accessibilityLabel="Buscar pessoas pelo @">
-          <Text style={styles.textoBusca}>Buscar pessoas pelo @</Text>
-        </Pressable>
       </View>
 
       <Pressable style={styles.botaoSair} onPress={onSair} accessibilityRole="button">
@@ -226,15 +239,6 @@ const criarEstilos = (cores: Cores) =>
     },
     textoContorno: { color: cores.texto, fontWeight: '600' },
     textoPerigo: { color: cores.erro, fontWeight: '600' },
-    botaoBusca: {
-      marginTop: 4,
-      borderWidth: 1,
-      borderColor: cores.destaque,
-      borderRadius: 10,
-      paddingVertical: 9,
-      alignItems: 'center',
-    },
-    textoBusca: { color: cores.destaque, fontWeight: '600' },
     botaoSair: {
       alignSelf: 'stretch',
       marginTop: 4,
