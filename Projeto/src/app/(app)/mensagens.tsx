@@ -3,22 +3,34 @@ import { router, useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState } from 'react';
 import { ActivityIndicator, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { ApiErro, api, CODIGOS_CLIENTE, mensagemDeErro, type Conversa } from '@/api';
+import { ApiErro, api, CODIGOS_CLIENTE, mensagemDeErro, type Conversa, type UsuarioAmizade } from '@/api';
 import { useEstilos, useTema } from '@/aparencia/TemaProvider';
 import { Avatar } from '@/components/Avatar';
 import { tempoRelativo } from '@/lib/formatacao';
 import { definirNaoLidas } from '@/lib/mensagensNaoLidas';
+import { useSessao } from '@/sessao/SessaoProvider';
 import type { Cores } from '@/tema';
 
 function ehOffline(erro: unknown): boolean {
   return erro instanceof ApiErro && erro.codigo === CODIGOS_CLIENTE.semConexao;
 }
 
-// Lista de conversas, como no mockup: a com mensagem mais recente primeiro.
+// Linhas da lista: as conversas e, depois, os amigos que ainda nao tem conversa.
+type Linha =
+  | { tipo: 'conversa'; conversa: Conversa }
+  | { tipo: 'titulo'; texto: string }
+  | { tipo: 'amigo'; amigo: UsuarioAmizade };
+
+// Lista de conversas, como no mockup: a com mensagem mais recente primeiro. Abaixo, os amigos
+// sem conversa: tocar num deles abre a conversa vazia, pronta para o primeiro "oi".
 export default function Mensagens() {
   const { cores } = useTema();
   const styles = useEstilos(criarEstilos);
+  const { usuario } = useSessao();
   const [conversas, setConversas] = useState<Conversa[]>([]);
+  const [amigos, setAmigos] = useState<UsuarioAmizade[]>([]);
+  const [abrindo, setAbrindo] = useState<number | null>(null);
+  const [erroAoAbrir, setErroAoAbrir] = useState<string | null>(null);
   const [carregando, setCarregando] = useState(true);
   const [atualizando, setAtualizando] = useState(false);
   const [erro, setErro] = useState<unknown>(null);
@@ -27,13 +39,22 @@ export default function Mensagens() {
   const carregar = useCallback(() => {
     const minha = ++geracao.current;
     const atual = () => minha === geracao.current;
-    return api.conversas
-      .listar()
+    // Falhar ao listar os amigos nao esconde as conversas: so a lista de amigos fica vazia.
+    const doUsuario = api.amizades.listar().then(
+      (aceitas) =>
+        aceitas.flatMap((a) => {
+          const amigo = usuario && api.amizades.amigoDe(a, usuario);
+          return amigo ? [amigo] : [];
+        }),
+      (): UsuarioAmizade[] => [],
+    );
+    return Promise.all([api.conversas.listar(), doUsuario])
       .then(
-        (lista) => {
+        ([lista, pessoas]) => {
           if (!atual()) return;
           setErro(null);
           setConversas(lista);
+          setAmigos(pessoas);
           // A lista ja diz quantas nao lidas ha: o contador da aba acompanha.
           definirNaoLidas(lista.reduce((total, c) => total + c.nao_lidas, 0));
         },
@@ -46,7 +67,7 @@ export default function Mensagens() {
         setCarregando(false);
         setAtualizando(false);
       });
-  }, []);
+  }, [usuario]);
 
   // Recarrega ao voltar para a aba (ex.: depois de ler ou responder uma conversa).
   useFocusEffect(
@@ -54,6 +75,34 @@ export default function Mensagens() {
       carregar();
     }, [carregar]),
   );
+
+  const semConversa = amigos
+    .filter((amigo) => !conversas.some((c) => c.participante.id === amigo.id))
+    .sort((a, b) => a.name.localeCompare(b.name));
+  const linhas: Linha[] = [
+    ...conversas.map((conversa): Linha => ({ tipo: 'conversa', conversa })),
+    ...(semConversa.length > 0
+      ? [
+          { tipo: 'titulo', texto: conversas.length > 0 ? 'Iniciar uma conversa' : 'Converse com seus amigos' } as Linha,
+          ...semConversa.map((amigo): Linha => ({ tipo: 'amigo', amigo })),
+        ]
+      : []),
+  ];
+
+  // Comeca (ou retoma) a conversa com o amigo e abre a tela dela.
+  async function conversarCom(amigo: UsuarioAmizade) {
+    if (abrindo !== null) return;
+    setAbrindo(amigo.id);
+    setErroAoAbrir(null);
+    try {
+      const conversa = await api.conversas.abrirCom(amigo.id);
+      router.push(`/conversa/${conversa.id}`);
+    } catch (e) {
+      setErroAoAbrir(mensagemDeErro(e));
+    } finally {
+      setAbrindo(null);
+    }
+  }
 
   // O topo do app e o mesmo em todas as abas; o titulo da lista fica aqui, como no prototipo.
   const topo = (
@@ -110,17 +159,32 @@ export default function Mensagens() {
           </Text>
         </View>
       ) : null}
+      {erroAoAbrir ? (
+        <View style={styles.faixa}>
+          <Text style={styles.textoFaixa}>{erroAoAbrir}</Text>
+        </View>
+      ) : null}
       <FlatList
         testID="conversas"
-        data={conversas}
-        keyExtractor={(c) => String(c.id)}
-        renderItem={({ item }) => <ItemConversa conversa={item} />}
+        data={linhas}
+        keyExtractor={(l) => (l.tipo === 'conversa' ? `c${l.conversa.id}` : l.tipo === 'amigo' ? `a${l.amigo.id}` : 'titulo')}
+        renderItem={({ item }) =>
+          item.tipo === 'conversa' ? (
+            <ItemConversa conversa={item.conversa} />
+          ) : item.tipo === 'titulo' ? (
+            <Text style={styles.secao} accessibilityRole="header">
+              {item.texto}
+            </Text>
+          ) : (
+            <ItemAmigo amigo={item.amigo} ocupado={abrindo !== null} onPress={() => conversarCom(item.amigo)} />
+          )
+        }
         refreshing={atualizando}
         onRefresh={() => {
           setAtualizando(true);
           carregar();
         }}
-        contentContainerStyle={conversas.length === 0 ? styles.listaVazia : undefined}
+        contentContainerStyle={linhas.length === 0 ? styles.listaVazia : undefined}
         ListEmptyComponent={
           <View style={styles.centro}>
             <View style={styles.iconeVazio}>
@@ -134,6 +198,30 @@ export default function Mensagens() {
         }
       />
     </View>
+  );
+}
+
+function ItemAmigo({ amigo, ocupado, onPress }: { amigo: UsuarioAmizade; ocupado: boolean; onPress: () => void }) {
+  const styles = useEstilos(criarEstilos);
+
+  return (
+    <Pressable
+      style={[styles.item, ocupado && styles.itemOcupado]}
+      onPress={onPress}
+      disabled={ocupado}
+      accessibilityRole="button"
+      accessibilityLabel={`Enviar mensagem para ${amigo.name}`}>
+      <Avatar nome={amigo.name} url={amigo.avatar_url ?? null} tamanho={44} />
+      <View style={styles.textos}>
+        <Text style={styles.nome} numberOfLines={1}>
+          {amigo.name}
+        </Text>
+        <Text style={styles.resumo} numberOfLines={1}>
+          @{amigo.identificador_publico}
+          {amigo.curso ? ` · ${amigo.curso}` : ''}
+        </Text>
+      </View>
+    </Pressable>
   );
 }
 
@@ -213,6 +301,16 @@ const criarEstilos = (cores: Cores) =>
       gap: 12,
       paddingHorizontal: 16,
       paddingVertical: 12,
+      borderBottomWidth: 1,
+      borderBottomColor: cores.borda,
+    },
+    itemOcupado: { opacity: 0.5 },
+    secao: {
+      paddingHorizontal: 16,
+      paddingVertical: 12,
+      fontSize: 14,
+      fontWeight: '700',
+      color: cores.textoMarca,
       borderBottomWidth: 1,
       borderBottomColor: cores.borda,
     },
