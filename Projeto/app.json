@@ -1,22 +1,26 @@
 {
   "expo": {
-    "name": "Projeto",
+    "name": "TPost",
     "slug": "Projeto",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "light",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true
     },
     "android": {
+      "package": "br.com.tpost.app",
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
-      "predictiveBackGestureEnabled": false
+      "predictiveBackGestureEnabled": false,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -30,8 +34,17 @@
         {
           "photosPermission": "Permite escolher fotos da galeria para anexar as suas publicacoes."
         }
-      ]
+      ],
+      "expo-video",
+      "expo-font"
     ],
-    "scheme": "projeto"
+    "scheme": "projeto",
+    "extra": {
+      "router": {},
+      "eas": {
+        "projectId": "195ce7ec-6e1d-4d0c-93f9-7543d8f7c375"
+      }
+    },
+    "owner": "pirondi"
   }
 }

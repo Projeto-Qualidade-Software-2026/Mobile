@@ -3,17 +3,18 @@ import { transporteMock } from './mock/transporte-mock';
 import { limparToken, obterToken } from './token';
 import type { CorpoErro, CorpoErroBack } from './tipos';
 import type { Requisicao, Transporte } from './transporte';
+import { criarTransporteBack } from './traducao-back';
 import { criarTransporteHttp } from './transporte-http';
 
-// Sem EXPO_PUBLIC_API_URL o app roda inteiro contra o mock. Com a URL, as rotas que o
-// back ja tem (auth, perfil, amizades) vao para ele e as de postagens seguem no mock.
+// Sem EXPO_PUBLIC_API_URL o app roda inteiro contra o mock. Com a URL, tudo vai para o
+// back real: as rotas no formato do Laravel (auth, perfil, amizades, busca) direto, e as
+// do formato do app (postagens, mensagens, noticias...) pela traducao (traducao-back.ts).
 const urlApi = process.env.EXPO_PUBLIC_API_URL;
 
 export const usandoBackReal = !!urlApi;
 
 let transporte: Transporte = urlApi ? criarTransporteHttp(urlApi) : transporteMock;
-// PENDENTE: postagens, curtidas e comentarios ainda nao existem no back.
-let transporteSimulado: Transporte = transporteMock;
+let transporteSimulado: Transporte = urlApi ? criarTransporteBack(urlApi) : transporteMock;
 
 // Usado nos testes: troca os dois transportes de uma vez.
 export function definirTransporte(novo: Transporte): void {
@@ -32,6 +33,11 @@ export function aoNaoAutorizado(ouvinte: Ouvinte): () => void {
 
 function ehObjeto(corpo: unknown): corpo is Record<string, unknown> {
   return typeof corpo === 'object' && corpo !== null && !Array.isArray(corpo);
+}
+
+// Resposta das rotas simuladas: envelope { dados, meta }.
+export function ehEnvelope(corpo: unknown): boolean {
+  return typeof corpo === 'object' && corpo !== null && 'dados' in corpo;
 }
 
 function ehErroEnvelope(corpo: unknown): corpo is CorpoErro {

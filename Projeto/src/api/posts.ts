@@ -1,4 +1,5 @@
-import { requisitar } from './cliente';
+import { ehEnvelope, requisitar } from './cliente';
+import { enviarMidia, type ArquivoLocal } from './midias';
 import type {
   EstadoCurtida,
   MetaPaginacao,
@@ -23,11 +24,12 @@ export const CODIGOS_POSTAGEM = {
 export interface PaginaPosts {
   posts: Post[];
   proximoCursor: string | null;
+  // Publicacoes de quem nao e amigo: a tela mostra "so para amigos".
+  restrito?: boolean;
 }
 
-export function ehEnvelope(corpo: unknown): boolean {
-  return typeof corpo === 'object' && corpo !== null && 'dados' in corpo;
-}
+// Mantido aqui para quem ja importava de posts.
+export { ehEnvelope };
 
 // Postagens dos amigos aceitos e as proprias, mais recentes primeiro.
 // Sem cursor = primeira pagina. limite: padrao 20, maximo 50 (o servidor limita).
@@ -55,14 +57,40 @@ export function aoPostagemCriada(ouvinte: OuvintePostagem): () => void {
 
 // Passa pela moderacao antes de gravar. Reprovado (422), moderacao fora (503) e
 // dados invalidos (422) chegam como ApiErro com o codigo de CODIGOS_POSTAGEM.
-export async function criarPostagem(conteudo: string, imagem?: string | null): Promise<Post> {
-  const corpo: NovaPostagem = imagem ? { conteudo, imagem } : { conteudo };
+// Com foto/video: o arquivo sobe primeiro e o post aponta para a url devolvida.
+export async function criarPostagem(
+  conteudo: string,
+  arquivo?: ArquivoLocal | null,
+): Promise<Post> {
+  const corpo: NovaPostagem = arquivo
+    ? { conteudo, midia: await enviarMidia(arquivo) }
+    : { conteudo };
   const { dados } = await requisitar<RespostaSucesso<Post>>(
     { metodo: 'POST', caminho: '/postagens', corpo, simulada: true },
     ehEnvelope,
   );
   ouvintesPostagemCriada.forEach((ouvinte) => ouvinte(dados));
   return dados;
+}
+
+// PENDENTE: rota definida pelo mobile (nao ha no contrato). Usada pelo post aberto
+// quando o post nao veio de uma lista (ex.: notificacao, pagina atualizada na web).
+// 404 nao_encontrado vira ApiErro.
+export async function buscar(postId: number): Promise<Post> {
+  const { dados } = await requisitar<RespostaSucesso<Post>>(
+    { metodo: 'GET', caminho: `/postagens/${postId}`, simulada: true },
+    ehEnvelope,
+  );
+  return dados;
+}
+
+// So o autor apaga (403 acesso_negado para os outros). O back leva junto curtidas,
+// comentarios e notificacoes do post.
+export async function apagar(postId: number): Promise<void> {
+  await requisitar<RespostaSucesso<{ apagado: boolean }>>(
+    { metodo: 'DELETE', caminho: `/postagens/${postId}`, simulada: true },
+    ehEnvelope,
+  );
 }
 
 // PUT e DELETE sao idempotentes: clique duplo ou reenvio nao distorcem a contagem.

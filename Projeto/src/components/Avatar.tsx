@@ -1,6 +1,7 @@
 import { Image, StyleSheet, Text, View } from 'react-native';
 
-import { cores } from '@/tema';
+import { useEstilos } from '@/aparencia/TemaProvider';
+import type { Cores } from '@/tema';
 
 interface Props {
   nome: string;
@@ -10,6 +11,7 @@ interface Props {
 
 // Foto redonda; sem url, mostra as iniciais do nome.
 export function Avatar({ nome, url, tamanho = 40 }: Props) {
+  const styles = useEstilos(criarEstilos);
   const forma = { width: tamanho, height: tamanho, borderRadius: tamanho / 2 };
 
   if (url) {
@@ -28,8 +30,9 @@ export function Avatar({ nome, url, tamanho = 40 }: Props) {
   );
 }
 
-const styles = StyleSheet.create({
-  base: { backgroundColor: cores.borda },
-  vazio: { alignItems: 'center', justifyContent: 'center' },
-  iniciais: { color: cores.textoSecundario, fontWeight: '600' },
-});
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    base: { backgroundColor: cores.borda },
+    vazio: { alignItems: 'center', justifyContent: 'center' },
+    iniciais: { color: cores.textoSecundario, fontWeight: '600' },
+  });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ComponentProps } from 'react';
 import {
   ActivityIndicator,
   KeyboardAvoidingView,
@@ -11,11 +11,13 @@ import {
 } from 'react-native';
 
 import { mensagemDeErro } from '@/api';
+import { useEstilos, useTema } from '@/aparencia/TemaProvider';
 import { useSessao } from '@/sessao/SessaoProvider';
-import { cores } from '@/tema';
+import type { Cores } from '@/tema';
 
 // Entrar (POST /login) e criar conta (POST /register) na mesma tela.
 export default function Login() {
+  const styles = useEstilos(criarEstilos);
   const { entrar, cadastrar } = useSessao();
   const [modo, setModo] = useState<'entrar' | 'cadastrar'>('entrar');
   const [login, setLogin] = useState('');
@@ -62,16 +64,14 @@ export default function Login() {
         <Text style={styles.titulo}>{cadastro ? 'Criar conta' : 'Entrar'}</Text>
         {cadastro ? (
           <>
-            <TextInput
-              style={styles.campo}
+            <Campo
               placeholder="Nome"
               autoComplete="name"
               value={nome}
               onChangeText={setNome}
               editable={!enviando}
             />
-            <TextInput
-              style={styles.campo}
+            <Campo
               placeholder="Usuario (ex.: pedro123)"
               autoCapitalize="none"
               autoComplete="username"
@@ -79,8 +79,7 @@ export default function Login() {
               onChangeText={setIdentificador}
               editable={!enviando}
             />
-            <TextInput
-              style={styles.campo}
+            <Campo
               placeholder="E-mail"
               autoCapitalize="none"
               autoComplete="email"
@@ -91,8 +90,7 @@ export default function Login() {
             />
           </>
         ) : (
-          <TextInput
-            style={styles.campo}
+          <Campo
             placeholder="E-mail ou usuario"
             autoCapitalize="none"
             autoComplete="username"
@@ -101,8 +99,7 @@ export default function Login() {
             editable={!enviando}
           />
         )}
-        <TextInput
-          style={styles.campo}
+        <Campo
           placeholder={cadastro ? 'Senha (minimo 8 caracteres)' : 'Senha'}
           secureTextEntry
           autoComplete={cadastro ? 'new-password' : 'password'}
@@ -112,8 +109,7 @@ export default function Login() {
           editable={!enviando}
         />
         {cadastro && (
-          <TextInput
-            style={styles.campo}
+          <Campo
             placeholder="Confirmar senha"
             secureTextEntry
             autoComplete="new-password"
@@ -131,7 +127,7 @@ export default function Login() {
           accessibilityRole="button"
           accessibilityLabel={cadastro ? 'Criar conta' : 'Entrar'}>
           {enviando ? (
-            <ActivityIndicator color={cores.sobrePrimaria} />
+            <ActivityIndicator color="#FFFFFF" />
           ) : (
             <Text style={styles.textoBotao}>{cadastro ? 'Criar conta' : 'Entrar'}</Text>
           )}
@@ -146,28 +142,45 @@ export default function Login() {
   );
 }
 
-const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: cores.fundo },
-  form: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 12 },
-  titulo: { fontSize: 28, fontWeight: '700', color: cores.texto, marginBottom: 12 },
-  campo: {
-    borderWidth: 1,
-    borderColor: cores.borda,
-    borderRadius: 10,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
-    fontSize: 16,
-    color: cores.texto,
-  },
-  erro: { color: cores.erro },
-  botao: {
-    backgroundColor: cores.primaria,
-    borderRadius: 10,
-    paddingVertical: 14,
-    alignItems: 'center',
-    marginTop: 4,
-  },
-  botaoDesabilitado: { opacity: 0.6 },
-  textoBotao: { color: cores.sobrePrimaria, fontSize: 16, fontWeight: '600' },
-  trocar: { color: cores.primaria, textAlign: 'center', marginTop: 8, fontWeight: '500' },
-});
+// Campo com placeholder e cursor nas cores do tema: sem isso o sistema escolhe pelo
+// tema do celular, e no app escuro o placeholder saia preto.
+function Campo(props: ComponentProps<typeof TextInput>) {
+  const { cores } = useTema();
+  const styles = useEstilos(criarEstilos);
+  return (
+    <TextInput
+      style={styles.campo}
+      placeholderTextColor={cores.textoSecundario}
+      selectionColor={cores.destaque}
+      {...props}
+    />
+  );
+}
+
+const criarEstilos = (cores: Cores) =>
+  StyleSheet.create({
+    container: { flex: 1, backgroundColor: cores.fundo },
+    form: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: 24, gap: 12 },
+    titulo: { fontSize: 28, fontWeight: '700', color: cores.texto, marginBottom: 12 },
+    campo: {
+      borderWidth: 1,
+      borderColor: cores.borda,
+      borderRadius: 10,
+      paddingHorizontal: 14,
+      paddingVertical: 12,
+      fontSize: 16,
+      color: cores.texto,
+      backgroundColor: cores.fundoComentario,
+    },
+    erro: { color: cores.erro },
+    botao: {
+      backgroundColor: cores.primaria,
+      borderRadius: 10,
+      paddingVertical: 14,
+      alignItems: 'center',
+      marginTop: 4,
+    },
+    botaoDesabilitado: { opacity: 0.6 },
+    textoBotao: { color: cores.sobrePrimaria, fontSize: 16, fontWeight: '600' },
+    trocar: { color: cores.destaque, textAlign: 'center', marginTop: 8, fontWeight: '500' },
+  });

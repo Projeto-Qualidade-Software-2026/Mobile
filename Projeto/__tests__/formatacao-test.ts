@@ -1,4 +1,4 @@
-import { formatarContagem, tempoRelativo } from '@/lib/formatacao';
+import { dataCompleta, dataCurta, formatarContagem, tempoRelativo } from '@/lib/formatacao';
 
 describe('tempoRelativo', () => {
   const agora = new Date('2026-09-23T15:00:00Z');
@@ -35,5 +35,20 @@ describe('formatarContagem', () => {
     [2_000_000_000, '2 bi'],
   ])('%d -> %s', (valor, esperado) => {
     expect(formatarContagem(valor)).toBe(esperado);
+  });
+});
+
+describe('dataCompleta', () => {
+  test('hora local com dois digitos, dia, mes abreviado e ano', () => {
+    // Construida em hora local para o teste nao depender do fuso da maquina.
+    expect(dataCompleta(new Date(2026, 8, 4, 9, 5).toISOString())).toBe('09:05 · 4 set 2026');
+    expect(dataCompleta(new Date(2025, 11, 31, 23, 59).toISOString())).toBe('23:59 · 31 dez 2025');
+  });
+});
+
+describe('dataCurta', () => {
+  test('dia com dois digitos, mes com inicial maiuscula e ano, como no prototipo', () => {
+    expect(dataCurta(new Date(2026, 8, 2, 12).toISOString())).toBe('02 Set 2026');
+    expect(dataCurta(new Date(2026, 7, 27, 12).toISOString())).toBe('27 Ago 2026');
   });
 });

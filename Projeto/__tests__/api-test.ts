@@ -51,18 +51,21 @@ describe('rotas protegidas', () => {
   test('feed pagina pelo cursor do meta ate proximo_cursor nulo', async () => {
     await api.auth.entrar({ login: 'ana@teste.com', senha: SENHA_MOCK });
 
-    const primeira = await api.posts.listarFeed(null, 10);
-    expect(primeira.posts).toHaveLength(10);
+    // Feed da Ana: so os posts dela e do Bruno (unico amigo aceito), 10 no total.
+    const primeira = await api.posts.listarFeed(null, 4);
+    expect(primeira.posts).toHaveLength(4);
     expect(primeira.proximoCursor).not.toBeNull();
 
-    const segunda = await api.posts.listarFeed(primeira.proximoCursor, 10);
-    const terceira = await api.posts.listarFeed(segunda.proximoCursor, 10);
+    const segunda = await api.posts.listarFeed(primeira.proximoCursor, 4);
+    const terceira = await api.posts.listarFeed(segunda.proximoCursor, 4);
+    expect(terceira.posts).toHaveLength(2);
     expect(terceira.proximoCursor).toBeNull();
 
     const todos = [...primeira.posts, ...segunda.posts, ...terceira.posts];
     expect(new Set(todos.map((p) => p.id)).size).toBe(todos.length);
     const datas = todos.map((p) => p.criado_em);
     expect(datas).toEqual([...datas].sort().reverse());
+    expect(new Set(todos.map((p) => p.autor.usuario))).toEqual(new Set(['anasouza', 'brunolima']));
   });
 
   test('feed chama GET /feed com limite 20 por padrao e sem cursor na primeira pagina', async () => {
@@ -112,10 +115,24 @@ describe('falhas de transporte', () => {
     expect(erro).toMatchObject({ codigo: 'SEM_CONEXAO', status: 0 });
   });
 
-  test('sem rede na abertura mantem o token salvo', async () => {
+  // Nossa regra (Luca-dev): so 401 vale como "sem sessao"; rede/5xx rejeitam e o app
+  // mostra "Nao foi possivel conectar" em vez do login. Token no formato numerico (develop).
+  test('sem rede na abertura rejeita (nao e "sem sessao") e mantem o token salvo', async () => {
     await salvarToken('mock.1.9999999999999');
     definirTransporte(() => Promise.reject(new TypeError('Network request failed')));
-    expect(await api.auth.restaurarSessao()).toBeNull();
+    const erro = await capturarErro(api.auth.restaurarSessao());
+    expect(erro.codigo).toBe('SEM_CONEXAO');
+    expect(await obterToken()).toBe('mock.1.9999999999999');
+  });
+
+  test('500 na abertura tambem rejeita e mantem o token salvo', async () => {
+    await salvarToken('mock.1.9999999999999');
+    definirTransporte(async () => ({
+      status: 500,
+      corpo: { erro: { codigo: 'ERRO_INTERNO', mensagem: 'Erro no servidor.' } },
+    }));
+    const erro = await capturarErro(api.auth.restaurarSessao());
+    expect(erro.status).toBe(500);
     expect(await obterToken()).toBe('mock.1.9999999999999');
   });
 

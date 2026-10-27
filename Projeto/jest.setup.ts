@@ -11,3 +11,13 @@ jest.mock('expo-secure-store', () => {
     }),
   };
 });
+
+// Sem modulo nativo de video no Jest: o player vira um objeto simples e a view, uma View.
+jest.mock('expo-video', () => {
+  const { createElement } = jest.requireActual('react');
+  const { View } = jest.requireActual('react-native');
+  return {
+    useVideoPlayer: jest.fn(() => ({ play: jest.fn(), pause: jest.fn() })),
+    VideoView: (props: object) => createElement(View, props),
+  };
+});

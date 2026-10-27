@@ -33,3 +33,23 @@ export function formatarContagem(valor: number): string {
   if (absoluto < 1_000_000_000) return `${comUmaCasa(valor / 1_000_000)} mi`;
   return `${comUmaCasa(valor / 1_000_000_000)} bi`;
 }
+
+// Hora local com dois digitos, como nos baloes de mensagem: "09:30".
+export function hora(iso: string): string {
+  const data = new Date(iso);
+  return `${String(data.getHours()).padStart(2, '0')}:${String(data.getMinutes()).padStart(2, '0')}`;
+}
+
+// Data e hora completas do post aberto, como no X: "14:32 · 4 set 2026" (hora local).
+export function dataCompleta(iso: string): string {
+  const data = new Date(iso);
+  return `${hora(iso)} · ${data.getDate()} ${MESES[data.getMonth()]} ${data.getFullYear()}`;
+}
+
+// Data das noticias, como no prototipo: "02 Set 2026" (hora local).
+export function dataCurta(iso: string): string {
+  const data = new Date(iso);
+  const mes = MESES[data.getMonth()];
+  const dia = String(data.getDate()).padStart(2, '0');
+  return `${dia} ${mes[0].toUpperCase()}${mes.slice(1)} ${data.getFullYear()}`;
+}
